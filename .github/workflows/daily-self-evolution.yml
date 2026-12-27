@@ -1,0 +1,140 @@
+name: VeriShift Daily Self-Evolution
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      force-dry-run:
+        description: "Force dry-run mode ($0.00 spend) even if GEMINI_API_KEY is set"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+  issues: write
+  security-events: write
+
+concurrency:
+  group: verishift-daily-self-evolution
+  cancel-in-progress: true
+
+jobs:
+  daily-self-evolution:
+    name: Daily Trend Audit & Active-Exploit Security Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout VeriShift
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv and Python 3.11
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - name: Install VeriShift dependencies
+        run: uv sync --frozen --no-dev
+
+      - name: Run daily OSV.dev + CISA KEV/EPSS security scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          uv run verishift security-scan . \
+            --output markdown \
+            --out-file reports/security.md
+          uv run verishift security-scan . \
+            --output sarif \
+            --out-file reports/security.sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: reports/security.sarif
+
+      - name: Run daily trend, health & drift audit
+        shell: bash
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FORCE_DRY_RUN: ${{ inputs.force-dry-run || 'false' }}
+        run: |
+          set -euo pipefail
+          AUDIT_ARGS=(
+            audit .
+            --config .verishift.yml
+            --output markdown
+            --out-file reports/audit.md
+          )
+          if [ "$FORCE_DRY_RUN" = "true" ] || [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "Running daily trend audit in dry-run mode (set GEMINI_API_KEY secret for live Search Grounding)."
+            AUDIT_ARGS+=(--dry-run)
+          fi
+
+          set +e
+          uv run verishift "${AUDIT_ARGS[@]}"
+          EXIT_CODE=$?
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ] && [ "$EXIT_CODE" -ne 2 ]; then
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Build combined daily report & update GitHub Issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: "VeriShift Daily Self-Evolution Report"
+          ISSUE_LABEL: "verishift"
+        run: |
+          set -euo pipefail
+          {
+            echo "_Automated daily self-audit run on \`$(date -u '+%Y-%m-%d %H:%M UTC')\` (commit \`${GITHUB_SHA:0:7}\`)._"
+            echo ""
+            cat reports/audit.md
+            echo ""
+            echo "---"
+            echo ""
+            cat reports/security.md
+          } > reports/daily-self-evolution.md
+
+          cat reports/daily-self-evolution.md >> "$GITHUB_STEP_SUMMARY"
+
+          gh label create "$ISSUE_LABEL" \
+            --repo "$GH_REPO" \
+            --description "Automated VeriShift daily health, trend & security audit" \
+            --color "1d76db" 2>/dev/null || true
+
+          EXISTING_NUMBER="$(
+            gh issue list \
+              --repo "$GH_REPO" \
+              --state open \
+              --limit 100 \
+              --json number,title \
+              --jq '.[] | select(.title == env.ISSUE_TITLE) | .number' \
+            | head -n 1 || true
+          )"
+
+          if [ -n "$EXISTING_NUMBER" ]; then
+            gh issue edit "$EXISTING_NUMBER" \
+              --repo "$GH_REPO" \
+              --body-file reports/daily-self-evolution.md
+          else
+            gh issue create \
+              --repo "$GH_REPO" \
+              --title "$ISSUE_TITLE" \
+              --body-file reports/daily-self-evolution.md \
+              --label "$ISSUE_LABEL" \
+            || gh issue create \
+              --repo "$GH_REPO" \
+              --title "$ISSUE_TITLE" \
+              --body-file reports/daily-self-evolution.md
+          fi

@@ -1,0 +1,34 @@
+project_name: "VeriShift"
+audience_level: "all"
+docs_paths:
+  - "README.md"
+  - "SPEC.md"
+  - "AGENTS.md"
+  - "SECURITY.md"
+  - "docs/CONFIGURATION.md"
+  - "docs/ENTERPRISE_CICD.md"
+constraints:
+  allow_ui_redesign: false
+  allow_schema_changes: false
+  budget: "free-only"
+checks:
+  trend_audit: true
+  drift_gate: true
+  security_scan: true
+  auto_pr: false
+  disabled_categories: []
+llm:
+  provider: "gemini"
+  model: "auto-latest"
+  search_grounding: true
+host_rules: []
+limits:
+  max_suggestions_per_run: 3
+  snooze_dismissed_days: 90
+  max_cost_per_run_usd: 0.25
+schedule:
+  trend_audit: "0 7 * * *"
+  security_scan: "0 6 * * *"
+output:
+  format: "github-issue"
+  min_score_to_report: 12

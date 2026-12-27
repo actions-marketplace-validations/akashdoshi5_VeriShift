@@ -8,10 +8,14 @@ from pathlib import Path
 
 import yaml
 
+from verishift.core.config import load_config
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENOVATE_PATH = REPO_ROOT / "renovate.json"
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 META_SHIFT_PATH = REPO_ROOT / ".github" / "workflows" / "meta-shift.yml"
+DAILY_SELF_EVOLUTION_PATH = REPO_ROOT / ".github" / "workflows" / "daily-self-evolution.yml"
+SELF_CONFIG_PATH = REPO_ROOT / ".verishift.yml"
 
 
 def test_renovate_config_daily_schedule_and_automerge() -> None:
@@ -52,6 +56,35 @@ def test_meta_shift_workflow_runs_ab_eval_gate_safely() -> None:
     assert "tests.benchmarks.evaluate" in runs
     assert "--baseline" in runs
     # Ensure no unsafe `${{ inputs.* }}` or `${{ github.event.* }}` interpolation inside run blocks
+    unsafe_expr = re.compile(r"\$\{\{\s*(?:inputs|github\.event)\.")
+    for step in steps:
+        assert not unsafe_expr.search(step.get("run", ""))
+
+
+def test_self_verishift_yml_and_daily_self_evolution_workflow() -> None:
+    cfg = load_config(SELF_CONFIG_PATH)
+    assert cfg.project_name == "VeriShift"
+    assert cfg.checks.trend_audit is True
+    assert cfg.checks.security_scan is True
+    assert cfg.checks.auto_pr is False
+    for rel_doc in cfg.docs_paths:
+        assert (REPO_ROOT / rel_doc).is_file(), f"Missing doc in .verishift.yml: {rel_doc}"
+
+    assert DAILY_SELF_EVOLUTION_PATH.is_file()
+    data = yaml.safe_load(DAILY_SELF_EVOLUTION_PATH.read_text(encoding="utf-8"))
+    # PyYAML parses unquoted `on:` as boolean True
+    triggers = data.get("on") or data.get(True)
+    assert triggers["schedule"] == [{"cron": "0 7 * * *"}]
+    assert data["permissions"]["issues"] == "write"
+    assert data["permissions"]["security-events"] == "write"
+
+    steps = data["jobs"]["daily-self-evolution"]["steps"]
+    runs = "\n".join(step.get("run", "") for step in steps)
+    assert "verishift security-scan" in runs
+    assert "verishift" in runs and "--output markdown" in runs
+    assert "gh issue edit" in runs
+    assert "gh issue create" in runs
+
     unsafe_expr = re.compile(r"\$\{\{\s*(?:inputs|github\.event)\.")
     for step in steps:
         assert not unsafe_expr.search(step.get("run", ""))
