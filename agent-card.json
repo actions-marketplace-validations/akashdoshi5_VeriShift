@@ -1,0 +1,187 @@
+{
+  "protocolVersion": "1.0",
+  "name": "VeriShift",
+  "description": "Self-evolving, pluggable app improvement, security & verification engine that reads project Markdown documentation, detects documentation drift, redacts secrets, rates baseline health (0-100), and surfaces prioritized trend recommendations.",
+  "url": "https://github.com/akashdoshi5/VeriShift",
+  "documentationUrl": "https://github.com/akashdoshi5/VeriShift#readme",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "provider": {
+    "organization": "VeriShift",
+    "url": "https://github.com/akashdoshi5/VeriShift"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/markdown"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/markdown"
+  ],
+  "interfaces": [
+    {
+      "type": "mcp",
+      "protocol": "mcp-v2",
+      "transports": [
+        "stdio",
+        "streamable-http"
+      ],
+      "entrypoint": "src/verishift/mcp_server.py"
+    },
+    {
+      "type": "cli",
+      "command": "verishift"
+    },
+    {
+      "type": "github-action",
+      "manifest": "action.yml"
+    }
+  ],
+  "skills": [
+    {
+      "id": "drift_check",
+      "name": "Documentation Drift Gate",
+      "description": "Compare `.verishift-history.json` last_verified_commit against HEAD using Git diff to detect when high-signal build, schema, route, controller, or batch files changed while configured `.md` docs had zero updates.",
+      "tags": [
+        "git",
+        "drift-detection",
+        "documentation",
+        "ci-gate"
+      ],
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ],
+      "inputs": {
+        "repo_path": "Target repository directory path (default: '.')",
+        "config_path": "Optional path to `.verishift.yml`",
+        "history_path": "Optional path to `.verishift-history.json`"
+      },
+      "artifacts": [
+        {
+          "name": "DriftReport",
+          "mimeType": "application/json",
+          "description": "Typed Drift Gate status (`clean`, `drift_detected`, `first_run`, `non_git_repo`, `unresolvable_commit`) with changed high-signal and doc file lists."
+        }
+      ],
+      "examples": [
+        "Check whether project documentation has drifted since the last verified commit."
+      ]
+    },
+    {
+      "id": "prepare_audit",
+      "name": "Keyless Trend Audit Preparation",
+      "description": "Run Drift Gate, ingest configured `.md` docs, strip secrets/private IPs via `core/redactor.py`, and return the sanitized rubric prompt so a host IDE or orchestrator LLM can evaluate the repository without configuring an external API key.",
+      "tags": [
+        "keyless",
+        "redaction",
+        "audit",
+        "rubric"
+      ],
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/markdown"
+      ],
+      "inputs": {
+        "repo_path": "Target repository directory path (default: '.')",
+        "config_path": "Optional path to `.verishift.yml`",
+        "history_path": "Optional path to `.verishift-history.json`",
+        "ignore_drift": "Boolean flag to proceed when documentation drift is detected"
+      },
+      "artifacts": [
+        {
+          "name": "PreparedAuditResult",
+          "mimeType": "application/json",
+          "description": "Sanitized system/user prompts, Drift Gate report, secret-free redaction summary, and score/suggestion limits."
+        }
+      ],
+      "examples": [
+        "Prepare a redacted VeriShift audit prompt for my repository without calling an external API."
+      ]
+    },
+    {
+      "id": "trend_audit",
+      "name": "Health & Trend Audit",
+      "description": "Evaluate project Markdown docs against a 0-100 Baseline Health Score and 15-point Suggestion Rubric (Impact, Drop-in Safety, Effort), enforcing cost caps, minimum score thresholds, and 90-day snooze filtering.",
+      "tags": [
+        "health-score",
+        "trend-analysis",
+        "architecture",
+        "multi-audience"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/markdown"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/markdown"
+      ],
+      "inputs": {
+        "repo_path": "Target repository directory path (default: '.')",
+        "config_path": "Optional path to `.verishift.yml`",
+        "history_path": "Optional path to `.verishift-history.json`",
+        "dry_run": "Validate pipeline and return mock report with $0.00 spend",
+        "ignore_drift": "Proceed even if Drift Gate detects stale documentation",
+        "llm_provider": "Optional LLM provider override (gemini, ollama, vertex_ai, azure_openai, bedrock, openai_compatible, openai, anthropic)"
+      },
+      "artifacts": [
+        {
+          "name": "AuditReport",
+          "mimeType": "application/json",
+          "description": "Structured Baseline Health Score (0-100), prioritized 15-point suggestions, token usage, cost, citations, and redaction summary."
+        },
+        {
+          "name": "AuditMarkdownReport",
+          "mimeType": "text/markdown",
+          "description": "Multi-audience Markdown report (Executive Summary, Guided Steps, Technical Trade-offs) suitable for CLI output or GitHub Issues."
+        }
+      ],
+      "examples": [
+        "Audit my repository documentation and output prioritized improvement recommendations as Markdown or JSON."
+      ]
+    },
+    {
+      "id": "init_docs",
+      "name": "Repository Bootstrap & Doc Drafter",
+      "description": "Scan a target repository's directory tree, build manifests, schemas, and workflows (ignoring caches/secrets) to auto-draft `docs/ARCHITECTURE_AND_DATA.md`, `docs/DOMAIN.md` with `[HUMAN INPUT NEEDED]` placeholders, and `.verishift.yml`.",
+      "tags": [
+        "bootstrap",
+        "documentation",
+        "onboarding"
+      ],
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "text/markdown",
+        "application/json"
+      ],
+      "inputs": {
+        "target_dir": "Repository directory to scan and initialize",
+        "force": "Overwrite existing generated files when true",
+        "project_name": "Optional project name override"
+      },
+      "artifacts": [
+        {
+          "name": "StarterDocsAndConfig",
+          "mimeType": "text/markdown",
+          "description": "Drafted `docs/DOMAIN.md`, `docs/ARCHITECTURE_AND_DATA.md`, and `.verishift.yml`."
+        }
+      ],
+      "examples": [
+        "Scan this repository and draft starter VeriShift documentation and config without overwriting existing files."
+      ]
+    }
+  ]
+}

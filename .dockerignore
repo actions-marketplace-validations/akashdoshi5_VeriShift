@@ -1,0 +1,17 @@
+.git/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+.verishift-history.json
+reports/
+tests/
+dist/
+build/
+*.egg-info/

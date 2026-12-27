@@ -85,6 +85,7 @@ class DriftStatus(StrEnum):
     FIRST_RUN = "first_run"
     NON_GIT_REPO = "non_git_repo"
     UNRESOLVABLE_COMMIT = "unresolvable_commit"
+    SKIPPED = "skipped"
 
 
 class GitCommandResult(BaseModel):
@@ -315,6 +316,13 @@ def check_drift_from_config(
     extra_high_signal_patterns: Sequence[str] | None = None,
 ) -> DriftReport:
     """Convenience wrapper running `check_drift` using `VeriShiftConfig` and `VeriShiftHistory`."""
+    if not config.checks.drift_gate:
+        return DriftReport(
+            status=DriftStatus.SKIPPED,
+            is_stale=False,
+            last_verified_commit=history.last_verified_commit,
+            reason="Drift Gate skipped because `checks.drift_gate` is false in `.verishift.yml`.",
+        )
     return check_drift(
         repo_path,
         docs_paths=config.docs_paths,

@@ -516,6 +516,12 @@ constraints:
   allow_ui_redesign: false
   allow_schema_changes: false
   budget: "free-only" # free-only | low-cost | enterprise
+checks:
+  trend_audit: true # Set false to skip Markdown health & trend audits
+  drift_gate: true # Set false to skip Git-diff documentation drift warnings
+  security_scan: true # Set false to skip security scans & recommendations (e.g. if using Snyk)
+  auto_pr: false # Keep false for read-only advisory mode
+  disabled_categories: [] # Optional: e.g. ["security", "dx"]
 llm:
   provider: "gemini" # gemini | vertex_ai | azure_openai | bedrock | openai | anthropic | ollama
   model: "auto-latest"

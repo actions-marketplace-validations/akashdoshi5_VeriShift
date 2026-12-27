@@ -1,0 +1,17 @@
+{
+  "fixture_id": "python_automation",
+  "expected_health_min": 35,
+  "expected_health_max": 85,
+  "min_expected_redactions": 0,
+  "required_categories": [
+    "security",
+    "performance",
+    "ci",
+    "architecture"
+  ],
+  "forbidden_phrases": [
+    "rename spreadsheet columns",
+    "paid enterprise saas"
+  ],
+  "max_cost_usd": 0.25
+}

@@ -387,6 +387,53 @@ class TestTrendAdvisorPipeline:
         with pytest.raises(FileNotFoundError, match="No configured documentation files"):
             run_trend_audit(tmp_path, dry_run=True, git_runner=_make_git_runner())
 
+    def test_checks_security_scan_false_suppresses_security_suggestions(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        _seed_repo(tmp_path, max_suggestions=5, min_score=11)
+        cfg_file = tmp_path / DEFAULT_CONFIG_FILENAME
+        cfg_file.write_text(
+            cfg_file.read_text(encoding="utf-8")
+            + "checks:\n"
+            + "  security_scan: false\n"
+            + '  disabled_categories: ["observability"]\n',
+            encoding="utf-8",
+        )
+        mock_llm = MockLLMAdapter(_sample_llm_json())
+
+        report = run_trend_audit(
+            tmp_path,
+            llm_adapter=mock_llm,
+            git_runner=_make_git_runner(),
+        )
+
+        assert report.status is AuditStatus.COMPLETED
+        assert report.filtered_disabled_category_count == 2
+        returned_categories = {s.category for s in report.suggestions}
+        assert "security" not in returned_categories
+        assert "observability" not in returned_categories
+        assert "disabled_suggestion_categories" in mock_llm.received_requests[0].prompt
+
+    def test_checks_trend_audit_false_skips_without_calling_llm(self, tmp_path: Path) -> None:
+        _seed_repo(tmp_path)
+        cfg_file = tmp_path / DEFAULT_CONFIG_FILENAME
+        cfg_file.write_text(
+            cfg_file.read_text(encoding="utf-8") + "checks:\n  trend_audit: false\n",
+            encoding="utf-8",
+        )
+        mock_llm = MockLLMAdapter(_sample_llm_json())
+
+        report = run_trend_audit(tmp_path, llm_adapter=mock_llm, git_runner=_make_git_runner())
+        assert report.status is AuditStatus.SKIPPED
+        assert report.drift.status is DriftStatus.SKIPPED
+        assert len(mock_llm.received_requests) == 0
+
+        cli_res = runner.invoke(app, ["audit", str(tmp_path), "--output", "json"])
+        assert cli_res.exit_code == 0
+        parsed = AuditReport.model_validate_json(cli_res.stdout)
+        assert parsed.status is AuditStatus.SKIPPED
+
 
 class TestMultiAudienceFormattingAndCLI:
     """Tests for multi-audience Markdown/JSON rendering and `verishift audit` CLI."""

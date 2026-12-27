@@ -206,6 +206,40 @@ class TestVeriShiftConfig:
         with pytest.raises(ValueError, match="Invalid YAML syntax"):
             load_config(corrupt_yaml)
 
+    def test_checks_config_toggles_and_disabled_categories(self) -> None:
+        default_cfg = VeriShiftConfig(project_name="Default Checks")
+        assert default_cfg.checks.trend_audit is True
+        assert default_cfg.checks.drift_gate is True
+        assert default_cfg.checks.security_scan is True
+        assert default_cfg.checks.auto_pr is False
+        assert default_cfg.checks.effective_disabled_categories() == frozenset()
+
+        no_sec = VeriShiftConfig.model_validate(
+            {
+                "project_name": "Skip Security",
+                "checks": {
+                    "security_scan": False,
+                    "drift_gate": False,
+                    "disabled_categories": [" DX ", "Observability"],
+                },
+            }
+        )
+        assert no_sec.checks.security_scan is False
+        assert no_sec.checks.drift_gate is False
+        assert no_sec.checks.disabled_categories == ["dx", "observability"]
+        assert no_sec.checks.effective_disabled_categories() == frozenset(
+            {"security", "dx", "observability"}
+        )
+
+        with pytest.raises(ValidationError):
+            VeriShiftConfig.model_validate(
+                {"project_name": "Bad", "checks": {"disabled_categories": [""]}}
+            )
+        with pytest.raises(ValidationError):
+            VeriShiftConfig.model_validate(
+                {"project_name": "Dup", "checks": {"disabled_categories": ["dx", "DX"]}}
+            )
+
 
 class TestHostRules:
     """Tests for Renovate-style domain-scoped credentials (`host_rules`)."""

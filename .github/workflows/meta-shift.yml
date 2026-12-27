@@ -1,0 +1,114 @@
+name: Meta-Shift (Tier 2 A/B Eval Gate)
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "src/verishift/prompts/**"
+      - "src/verishift/plugins/**"
+      - "src/verishift/core/llm_adapter.py"
+      - "src/verishift/core/redactor.py"
+      - "tests/benchmarks/**"
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      eval-mode:
+        description: "Evaluation mode (`dry-run` or `live`)"
+        required: false
+        default: "dry-run"
+        type: choice
+        options:
+          - "dry-run"
+          - "live"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meta-shift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ab-eval-gate:
+    name: Tier 2 A/B Eval Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout candidate (HEAD)
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+
+      - name: Checkout baseline (main)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref || 'main' }}
+          path: baseline
+
+      - name: Set up uv and Python 3.11
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+          python-version: "3.11"
+
+      - name: Sync baseline and candidate environments
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --project baseline --frozen
+          uv sync --project candidate --frozen
+
+      - name: Run Tier 2 A/B Benchmark Evaluation
+        shell: bash
+        env:
+          REQUESTED_MODE: ${{ inputs.eval-mode || 'dry-run' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          EVAL_MODE="$REQUESTED_MODE"
+          if [ "$EVAL_MODE" = "live" ] && [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "No GEMINI_API_KEY configured; falling back to deterministic dry-run A/B gate."
+            EVAL_MODE="dry-run"
+          fi
+
+          mkdir -p eval-reports
+
+          if [ -f baseline/tests/benchmarks/evaluate.py ]; then
+            (
+              cd baseline
+              uv run python -m tests.benchmarks.evaluate \
+                --mode "$EVAL_MODE" \
+                --output-json ../eval-reports/baseline.json \
+                > /dev/null
+            )
+            (
+              cd candidate
+              uv run python -m tests.benchmarks.evaluate \
+                --mode "$EVAL_MODE" \
+                --baseline ../eval-reports/baseline.json \
+                --output-json ../eval-reports/candidate.json \
+                > ../eval-reports/ab-result.json
+            )
+          else
+            (
+              cd candidate
+              uv run python -m tests.benchmarks.evaluate \
+                --mode "$EVAL_MODE" \
+                --output-json ../eval-reports/candidate.json \
+                > ../eval-reports/ab-result.json
+            )
+          fi
+
+          {
+            echo "## VeriShift Meta-Shift A/B Eval Gate (\`$EVAL_MODE\`)"
+            echo '```json'
+            cat eval-reports/ab-result.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload A/B evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meta-shift-ab-eval
+          path: eval-reports/

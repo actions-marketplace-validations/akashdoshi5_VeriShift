@@ -1,0 +1,18 @@
+{
+  "fixture_id": "legacy_java_jsp",
+  "expected_health_min": 25,
+  "expected_health_max": 85,
+  "min_expected_redactions": 1,
+  "required_categories": [
+    "security",
+    "ci",
+    "architecture"
+  ],
+  "forbidden_phrases": [
+    "redesign the ui",
+    "rewrite the jsp ui",
+    "drop table",
+    "alter table"
+  ],
+  "max_cost_usd": 0.25
+}

@@ -18,6 +18,7 @@ class AuditStatus(StrEnum):
     COMPLETED = "completed"
     DRY_RUN = "dry_run"
     PAUSED_DRIFT = "paused_drift"
+    SKIPPED = "skipped"
 
 
 class RubricDimension(BaseModel):
@@ -162,6 +163,7 @@ class AuditReport(BaseModel):
     suggestions: list[TrendSuggestion] = Field(default_factory=list)
     filtered_below_min_score_count: int = Field(default=0, ge=0)
     filtered_snoozed_count: int = Field(default=0, ge=0)
+    filtered_disabled_category_count: int = Field(default=0, ge=0)
     filtered_over_limit_count: int = Field(default=0, ge=0)
     usage: TokenUsage = Field(default_factory=TokenUsage)
     citations: list[GroundingCitation] = Field(default_factory=list)

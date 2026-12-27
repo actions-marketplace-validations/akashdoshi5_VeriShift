@@ -1,0 +1,20 @@
+project_name: "MetricsBoard SPA"
+audience_level: "all"
+docs_paths:
+  - "docs/DOMAIN.md"
+  - "docs/ARCHITECTURE_AND_DATA.md"
+constraints:
+  allow_ui_redesign: false
+  allow_schema_changes: false
+  budget: "low-cost"
+llm:
+  provider: "gemini"
+  model: "auto-latest"
+  search_grounding: true
+limits:
+  max_suggestions_per_run: 3
+  snooze_dismissed_days: 90
+  max_cost_per_run_usd: 0.25
+output:
+  format: "json"
+  min_score_to_report: 11

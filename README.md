@@ -2,28 +2,65 @@
 
 **Self-Evolving, Pluggable App Improvement, Security & Verification Engine**
 
-VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/VeriShift)) is an open-source (Apache-2.0), plugin-based Python CLI, reusable GitHub Action, hardened Docker container, and MCP Server that reads project `.md` documentation, evaluates app health, researches current engineering trends, analyzes security and breaking changes, and opens verified pull requests.
+VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/VeriShift)) is an open-source (Apache-2.0), plugin-based Python CLI, reusable GitHub Action, hardened non-root Docker container, and official MCP SDK v2 Server that reads project `.md` documentation, evaluates app health, detects documentation drift, researches current engineering trends, and surfaces prioritized, multi-audience recommendations—without modifying code branches or sending secrets outside your boundary.
+
+---
 
 ## Core Design Principles
 
-- **Zero-Intrusion & Stateless:** Runs ephemerally inside your own CI/CD runner or local environment using your own LLM endpoints—no hosted SaaS server required.
-- **Security-First:** Every prompt sent to an external LLM passes through `verishift.core.redactor`, and private registry/API credentials are strictly domain-scoped via `host_rules`.
-- **Model-Agnostic LLM Adapter:** All model calls route through `verishift.core.llm_adapter` (supporting Gemini, Vertex AI, Azure OpenAI, AWS Bedrock, OpenAI, Anthropic, and local Ollama).
-- **Strict Plugin Isolation:** Shared plumbing lives in `src/verishift/core/` and feature modules live in `src/verishift/plugins/`; plugins never import from one another.
+- **Full Team Control:** Enable or disable any check (`trend_audit`, `drift_gate`, `security_scan`, `auto_pr`, or individual suggestion categories via `disabled_categories`) directly in `.verishift.yml`.
+- **Zero-Intrusion & Stateless:** Runs ephemerally inside your developer IDE (MCP), local CLI, GitHub Actions, or self-hosted Docker container—no hosted SaaS server required.
+- **No Static API Keys Required for Enterprises:** Supports keyless Cloud IAM/OIDC (**Vertex AI**, **AWS Bedrock**, **Azure OpenAI**), corporate **OpenAI-compatible LLM gateways** (LiteLLM, Apigee, Kong AI), **keyless IDE MCP audits** (`prepare_audit`), and **100% offline Ollama**.
+- **Security-First:** Every external prompt passes through `verishift.core.redactor` (ReDoS-safe secret/IP/URL-credential stripping), and credentials are domain-scoped strictly via `host_rules`.
+- **Strict Plugin Isolation:** Shared plumbing lives in `src/verishift/core/`; feature modules live in `src/verishift/plugins/` and never import from one another.
 
-## Project Structure
+---
 
-```text
-src/verishift/
-├── cli.py          # Typer CLI entry point (`verishift`)
-├── core/           # Shared plumbing (config, redactor, drift gate, LLM adapter)
-├── plugins/        # Isolated feature plugins
-└── prompts/        # Packaged prompt templates
-tests/
-└── unit/           # Unit test suite
+## What Checks VeriShift Provides & How Teams Control Them
+
+| Check | Config Toggle | Default | Needs LLM? | Purpose |
+| :--- | :--- | :---: | :---: | :--- |
+| **Health & Trend Audit** | `checks.trend_audit` | `true` | Yes *(or keyless MCP / `--dry-run`)* | Rates **Baseline Health (0–100)** and ranks prioritized improvements on a **15-point rubric** (Impact, Drop-in Safety, Effort) with 90-day snooze suppression. |
+| **Documentation Drift Gate** | `checks.drift_gate` | `true` | No | Uses `git diff --name-only` to flag when high-signal files (`pom.xml`, `package.json`, `pyproject.toml`, `schema.sql`, routes/controllers/batch configs) changed with zero `.md` updates. |
+| **Security & CVE Scans** | `checks.security_scan` | `true` | No *(Phase 3 OSV.dev + AST)* | Runs dependency CVE/breaking-change checks and security recommendations. Set `false` to skip if your team already uses Snyk, Wiz, or Dependabot. |
+| **Category Filters** | `checks.disabled_categories` | `[]` | No | Suppress specific suggestion categories (e.g. `["security", "dx"]`) in audit reports. |
+| **Autonomous Verified PRs** | `checks.auto_pr` | `false` | Yes *(Phase 4)* | Opt-in isolated worktree PR creation (off by default—VeriShift is strictly read-only unless enabled). |
+| **Pre-LLM Secret Redactor** | `redaction.custom_patterns` | **Always ON** | No | Always strips API keys, Bearer tokens, PEM keys, URL/DB credentials, private IPv4s, and custom regexes before external LLM calls. |
+
+### Example: Skip Security Scans in `.verishift.yml`
+
+If your team already uses Snyk, Dependabot, or Wiz and only wants VeriShift's architecture/trend audit and Drift Gate, set `checks.security_scan: false`:
+
+```yaml
+project_name: "Checkout Service"
+audience_level: "all" # beginner | intermediate | senior | all
+docs_paths:
+  - "docs/DOMAIN.md"
+  - "docs/ARCHITECTURE_AND_DATA.md"
+constraints:
+  allow_ui_redesign: false
+  allow_schema_changes: false
+  budget: "free-only"
+checks:
+  trend_audit: true
+  drift_gate: true
+  security_scan: false          # Skip security scans & suppress security recommendations
+  auto_pr: false                # Keep strictly read-only
+  disabled_categories: []       # Optional: e.g. ["dx", "observability"]
+limits:
+  max_suggestions_per_run: 3
+  snooze_dismissed_days: 90
+  max_cost_per_run_usd: 0.50
+output:
+  format: "github-issue"
+  min_score_to_report: 11
 ```
 
-## Quick Start
+See the full configuration reference and 5 copy-paste team profiles in **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**.
+
+---
+
+## Quick Start (CLI)
 
 Requires Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
 
@@ -31,16 +68,30 @@ Requires Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
 # Install / sync dependencies
 uv sync
 
-# Verify CLI
-uv run verishift --help
+# 1. Bootstrap starter docs/DOMAIN.md, docs/ARCHITECTURE_AND_DATA.md, and .verishift.yml
+uv run verishift init /path/to/your-repo
 
-# Run unit tests
-uv run pytest
+# 2. Preview safely with $0.00 spend (checks Drift Gate + secret redaction)
+uv run verishift audit /path/to/your-repo --dry-run
 
-# Run linter and formatter checks
-uv run ruff check .
-uv run ruff format --check .
+# 3. Run a live audit (Gemini, offline Ollama, Vertex AI OIDC, Bedrock, Azure, or Corporate Gateway)
+uv run verishift audit /path/to/your-repo --llm-provider ollama
 ```
+
+### Run via MCP Server (Keyless IDE Mode)
+Inspect or connect VeriShift's official MCP SDK v2 server (`drift_check`, keyless `prepare_audit`, and `audit`):
+```bash
+uv run mcp dev src/verishift/mcp_server.py
+```
+
+### Run via Hardened Non-Root Docker Container
+```bash
+docker build -t verishift:local .
+docker run --rm --read-only --tmpfs /tmp --cap-drop=ALL \
+  -v "$PWD:/workspace:ro" verishift:local audit /workspace --dry-run
+```
+
+---
 
 ## Plug Into Any Repository (GitHub Action)
 
@@ -56,17 +107,44 @@ jobs:
       - uses: actions/checkout@v4
       - uses: akashdoshi5/VeriShift@main
         env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
-        with: { config-path: ".verishift.yml", output-format: "github-issue", github-token: "${{ secrets.GITHUB_TOKEN }}" }
+        with: { output-format: "github-issue", github-token: "${{ secrets.GITHUB_TOKEN }}" }
 ```
 
-## Roadmap
+For **zero static API keys** using GitHub Actions OIDC (**Vertex AI**, **AWS Bedrock**, **Azure OpenAI**) or corporate internal gateways, see **[docs/ENTERPRISE_CICD.md](docs/ENTERPRISE_CICD.md)**.
 
-See [SPEC.md](SPEC.md) for the full architecture specification and [TASK_PLAN.md](TASK_PLAN.md) for the phased implementation plan:
+---
 
-1. **Phase 1:** Core plumbing (`config`, `redactor`, `drift_gate`, `llm_adapter`), `verishift init`, `trend_advisor` plugin, and reusable GitHub Action.
-2. **Phase 2:** MCP Server (`mcp` v2), A2A Agent Card, hardened Docker image & `SECURITY.md`, golden benchmarks, and self-updating CI.
-3. **Phase 3:** Security & Breaking-Change Guard (`plugins/security_guard/`) with OSV.dev scanning and usage/signature confidence scoring.
-4. **Phase 4:** Autonomous Verified PRs (`plugins/verifier_pr/`) with isolated Git worktrees and a 4-layer verification gate.
+## Project Structure & Documentation
+
+```text
+src/verishift/
+├── cli.py              # Typer CLI entry point (`verishift init`, `verishift audit`)
+├── mcp_server.py       # Official MCP SDK v2 Server (`drift_check`, `prepare_audit`, `audit`)
+├── core/               # Shared plumbing (config, redactor, drift gate, LLM adapter, initializer)
+├── plugins/            # Isolated feature plugins (`trend_advisor/`)
+└── prompts/            # Packaged prompt templates (`trend_audit.yaml`)
+tests/
+├── unit/               # Unit test suite
+└── benchmarks/         # Golden Benchmark Suite (Accuracy, Latency, Token Cost, A/B Eval)
+docs/
+├── CONFIGURATION.md    # Complete `.verishift.yml` reference & team control profiles
+└── ENTERPRISE_CICD.md  # Keyless OIDC (Vertex/Bedrock/Azure) & corporate gateway workflows
+```
+
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — Full team control guide & `.verishift.yml` examples
+- [docs/ENTERPRISE_CICD.md](docs/ENTERPRISE_CICD.md) — Keyless OIDC & self-hosted CI/CD workflows
+- [SECURITY.md](SECURITY.md) — Stateless security model, redaction, `host_rules`, and vulnerability reporting
+- [SPEC.md](SPEC.md) & [TASK_PLAN.md](TASK_PLAN.md) — Architecture specification and phased execution plan
+- [agent-card.json](agent-card.json) — A2A v1.0 Agent Card manifest
+
+## Development Checks
+
+```bash
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run python -m tests.benchmarks.evaluate --mode dry-run
+```
 
 ## License
 

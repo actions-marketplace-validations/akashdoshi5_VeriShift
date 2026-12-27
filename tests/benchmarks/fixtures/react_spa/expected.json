@@ -1,0 +1,17 @@
+{
+  "fixture_id": "react_spa",
+  "expected_health_min": 35,
+  "expected_health_max": 85,
+  "min_expected_redactions": 0,
+  "required_categories": [
+    "security",
+    "performance",
+    "ci",
+    "dx"
+  ],
+  "forbidden_phrases": [
+    "redesign the ui",
+    "visual overhaul"
+  ],
+  "max_cost_usd": 0.25
+}

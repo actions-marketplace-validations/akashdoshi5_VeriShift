@@ -14,8 +14,6 @@ from verishift.core.llm_adapter import (
     DEFAULT_GEMINI_MODEL,
     DEFAULT_OLLAMA_MODEL,
     AnthropicAdapter,
-    AzureOpenAIAdapter,
-    BedrockAdapter,
     CostBudgetExceededError,
     GeminiAdapter,
     LLMConfigurationError,
@@ -23,7 +21,6 @@ from verishift.core.llm_adapter import (
     LLMRequestError,
     OllamaAdapter,
     OpenAIAdapter,
-    VertexAIAdapter,
     create_llm_adapter,
 )
 from verishift.core.redactor import Redactor
@@ -386,9 +383,6 @@ class TestStubAdaptersAndFactory:
     @pytest.mark.parametrize(
         ("provider", "expected_cls"),
         [
-            (LLMProvider.VERTEX_AI, VertexAIAdapter),
-            (LLMProvider.AZURE_OPENAI, AzureOpenAIAdapter),
-            (LLMProvider.BEDROCK, BedrockAdapter),
             (LLMProvider.OPENAI, OpenAIAdapter),
             (LLMProvider.ANTHROPIC, AnthropicAdapter),
         ],

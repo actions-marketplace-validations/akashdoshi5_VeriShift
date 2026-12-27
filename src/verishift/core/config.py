@@ -56,6 +56,7 @@ class LLMProvider(StrEnum):
     AZURE_OPENAI = "azure_openai"
     BEDROCK = "bedrock"
     OPENAI = "openai"
+    OPENAI_COMPATIBLE = "openai_compatible"
     ANTHROPIC = "anthropic"
     OLLAMA = "ollama"
 
@@ -77,6 +78,42 @@ class SuggestionStatus(StrEnum):
     IMPLEMENTED = "implemented"
 
 
+class ChecksConfig(BaseModel):
+    """Per-check feature toggles giving teams full control over what VeriShift runs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trend_audit: bool = True
+    drift_gate: bool = True
+    security_scan: bool = True
+    auto_pr: bool = False
+    disabled_categories: list[str] = Field(default_factory=list)
+
+    @field_validator("disabled_categories")
+    @classmethod
+    def _validate_disabled_categories(cls, categories: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in categories:
+            normalized = raw.strip().lower()
+            if not normalized:
+                msg = "checks.disabled_categories entries must not be blank."
+                raise ValueError(msg)
+            if normalized in seen:
+                msg = f"Duplicate checks.disabled_categories entry: {normalized!r}"
+                raise ValueError(msg)
+            seen.add(normalized)
+            cleaned.append(normalized)
+        return cleaned
+
+    def effective_disabled_categories(self) -> frozenset[str]:
+        """Return all suggestion categories suppressed by explicit list or check toggles."""
+        disabled = set(self.disabled_categories)
+        if not self.security_scan:
+            disabled.add("security")
+        return frozenset(disabled)
+
+
 class ConstraintsConfig(BaseModel):
     """Project-level guardrails restricting what VeriShift may recommend."""
 
@@ -95,6 +132,11 @@ class LLMConfig(BaseModel):
     provider: LLMProvider = LLMProvider.GEMINI
     model: str = Field(default="auto-latest", min_length=1)
     search_grounding: bool = True
+    base_url: str | None = None
+    project_id: str | None = None
+    location: str | None = None
+    deployment: str | None = None
+    api_version: str | None = None
 
     @field_validator("model")
     @classmethod
@@ -104,6 +146,23 @@ class LLMConfig(BaseModel):
             msg = "LLM model must not be blank."
             raise ValueError(msg)
         return stripped
+
+    @field_validator("base_url")
+    @classmethod
+    def _validate_base_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip().rstrip("/")
+        parsed = urlparse(stripped)
+        scheme = parsed.scheme.lower()
+        hostname = (parsed.hostname or "").lower()
+        if not hostname:
+            msg = "llm.base_url must be a valid URL with a hostname."
+            raise ValueError(msg)
+        if scheme == "https" or (scheme == "http" and hostname in {"localhost", "127.0.0.1"}):
+            return stripped
+        msg = "llm.base_url must use https:// (http:// is allowed only for localhost)."
+        raise ValueError(msg)
 
 
 class HostRule(BaseModel):
@@ -238,6 +297,7 @@ class VeriShiftConfig(BaseModel):
         min_length=1,
     )
     constraints: ConstraintsConfig = Field(default_factory=ConstraintsConfig)
+    checks: ChecksConfig = Field(default_factory=ChecksConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     host_rules: list[HostRule] = Field(default_factory=list)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
@@ -462,6 +522,7 @@ def save_history(history: VeriShiftHistory, path: Path) -> None:
 __all__ = [
     "AudienceLevel",
     "BudgetTier",
+    "ChecksConfig",
     "ConstraintsConfig",
     "DEFAULT_CONFIG_FILENAME",
     "DEFAULT_HISTORY_FILENAME",

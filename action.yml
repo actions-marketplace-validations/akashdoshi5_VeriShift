@@ -20,7 +20,7 @@ inputs:
   llm-provider:
     description: >-
       Optional LLM provider override (gemini | vertex_ai | azure_openai |
-      bedrock | openai | anthropic | ollama). Defaults to `.verishift.yml`.
+      bedrock | openai_compatible | openai | anthropic | ollama). Defaults to `.verishift.yml`.
     required: false
     default: ""
   output-format:

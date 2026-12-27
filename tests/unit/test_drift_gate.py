@@ -310,3 +310,19 @@ class TestDriftGateEvaluation:
         assert report.status is DriftStatus.DRIFT_DETECTED
         assert report.is_stale is True
         assert report.changed_high_signal_files == ["build.gradle"]
+
+    def test_check_drift_from_config_skips_when_disabled_in_checks(self, tmp_path: Path) -> None:
+        cfg = VeriShiftConfig.model_validate(
+            {
+                "project_name": "Skip Drift",
+                "checks": {"drift_gate": False},
+            }
+        )
+        history = VeriShiftHistory(last_verified_commit=BASE_SHA)
+        calls, runner = _make_mock_git(diff_stdout="pom.xml\n")
+
+        report = check_drift_from_config(tmp_path, cfg, history, git_runner=runner)
+
+        assert report.status is DriftStatus.SKIPPED
+        assert report.is_stale is False
+        assert calls == []

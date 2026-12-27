@@ -25,7 +25,7 @@ from verishift.core.config import (
     load_history,
     save_history,
 )
-from verishift.core.drift_gate import DriftReport, GitRunner, check_drift_from_config
+from verishift.core.drift_gate import DriftReport, DriftStatus, GitRunner, check_drift_from_config
 from verishift.core.llm_adapter import (
     LLMAdapter,
     LLMRequest,
@@ -184,13 +184,18 @@ def _filter_and_rank_suggestions(
     config: VeriShiftConfig,
     history: VeriShiftHistory,
     now: datetime,
-) -> tuple[list[TrendSuggestion], int, int, int]:
-    """Apply min-score threshold, 90-day snooze filter, deterministic ranking, and max cap."""
+) -> tuple[list[TrendSuggestion], int, int, int, int]:
+    """Apply min-score, disabled-category, 90-day snooze, deterministic ranking, and max cap."""
     below_min = 0
     snoozed = 0
+    disabled_cat = 0
+    disabled_categories = config.checks.effective_disabled_categories()
     eligible: list[TrendSuggestion] = []
 
     for item in suggestions:
+        if item.category.lower() in disabled_categories:
+            disabled_cat += 1
+            continue
         if item.score.total < config.output.min_score_to_report:
             below_min += 1
             continue
@@ -209,7 +214,7 @@ def _filter_and_rank_suggestions(
 
     max_allowed = config.limits.max_suggestions_per_run
     over_limit = max(0, len(eligible) - max_allowed)
-    return eligible[:max_allowed], below_min, snoozed, over_limit
+    return eligible[:max_allowed], below_min, snoozed, disabled_cat, over_limit
 
 
 def _update_history(
@@ -264,10 +269,11 @@ def _render_audit_prompt(
 ) -> tuple[str, RedactionSummary]:
     """Redact ingested docs and the fully rendered prompt to guarantee zero leakage."""
     redacted_docs = redactor.redact(raw_docs)
-    constraints_yaml = yaml.safe_dump(
-        config.constraints.model_dump(mode="json"),
-        sort_keys=False,
-    ).strip()
+    constraints_payload: dict[str, object] = config.constraints.model_dump(mode="json")
+    disabled_categories = sorted(config.checks.effective_disabled_categories())
+    if disabled_categories:
+        constraints_payload["disabled_suggestion_categories"] = disabled_categories
+    constraints_yaml = yaml.safe_dump(constraints_payload, sort_keys=False).strip()
     rendered = template.user_prompt_template.format(
         project_name=config.project_name,
         audience_level=config.audience_level.value,
@@ -315,7 +321,7 @@ def _execute_dry_run(
 ) -> AuditReport:
     """Build a deterministic dry-run report without invoking an LLM or mutating history."""
     mock_payload = _build_dry_run_payload(config)
-    filtered, below_min, snoozed, over_limit = _filter_and_rank_suggestions(
+    filtered, below_min, snoozed, disabled_cat, over_limit = _filter_and_rank_suggestions(
         mock_payload.suggestions,
         config=config,
         history=history,
@@ -337,6 +343,7 @@ def _execute_dry_run(
         suggestions=filtered,
         filtered_below_min_score_count=below_min,
         filtered_snoozed_count=snoozed,
+        filtered_disabled_category_count=disabled_cat,
         filtered_over_limit_count=over_limit,
         rendered_prompt=user_prompt,
     )
@@ -372,6 +379,27 @@ def run_trend_audit(
             update={"llm": loaded_config.llm.model_copy(update={"provider": llm_provider})}
         )
     history = load_history(resolved_history_path)
+
+    if not loaded_config.checks.trend_audit:
+        skipped_drift = DriftReport(
+            status=DriftStatus.SKIPPED,
+            is_stale=False,
+            last_verified_commit=history.last_verified_commit,
+            reason="Trend audit disabled via `checks.trend_audit: false` in `.verishift.yml`.",
+        )
+        return AuditReport(
+            project_name=loaded_config.project_name,
+            status=AuditStatus.SKIPPED,
+            audience_level=loaded_config.audience_level,
+            provider=loaded_config.llm.provider,
+            model=loaded_config.llm.model,
+            drift=skipped_drift,
+            executive_summary=(
+                "Trend audit skipped because `checks.trend_audit` is set to `false` "
+                "in `.verishift.yml`."
+            ),
+        )
+
     drift = check_drift_from_config(resolved_dir, loaded_config, history, git_runner=git_runner)
 
     if drift.is_stale and not ignore_drift:
@@ -422,7 +450,7 @@ def run_trend_audit(
     payload = _extract_llm_payload(llm_response.text)
     total_redaction = merge_redaction_summaries(redaction_summary, llm_response.redaction)
 
-    filtered, below_min, snoozed, over_limit = _filter_and_rank_suggestions(
+    filtered, below_min, snoozed, disabled_cat, over_limit = _filter_and_rank_suggestions(
         payload.suggestions,
         config=loaded_config,
         history=history,
@@ -454,6 +482,7 @@ def run_trend_audit(
         suggestions=filtered,
         filtered_below_min_score_count=below_min,
         filtered_snoozed_count=snoozed,
+        filtered_disabled_category_count=disabled_cat,
         filtered_over_limit_count=over_limit,
         usage=llm_response.usage,
         citations=llm_response.citations,
