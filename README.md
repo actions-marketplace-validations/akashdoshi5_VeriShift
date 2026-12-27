@@ -42,6 +42,23 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
+## Plug Into Any Repository (GitHub Action)
+
+Drop this 10-line workflow into `.github/workflows/verishift-audit.yml` to run a weekly health & trend audit and post (or update) a GitHub Issue—without touching any code branches:
+
+```yaml
+on: { schedule: [{ cron: "0 9 * * 1" }], workflow_dispatch: {} }
+permissions: { contents: read, issues: write }
+jobs:
+  verishift-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: akashdoshi5/VeriShift@main
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
+        with: { config-path: ".verishift.yml", output-format: "github-issue", github-token: "${{ secrets.GITHUB_TOKEN }}" }
+```
+
 ## Roadmap
 
 See [SPEC.md](SPEC.md) for the full architecture specification and [TASK_PLAN.md](TASK_PLAN.md) for the phased implementation plan:

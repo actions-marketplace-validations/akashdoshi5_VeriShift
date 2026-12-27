@@ -1,0 +1,212 @@
+name: "VeriShift Trend & Health Audit"
+description: >-
+  Zero-intrusion, stateless app improvement and health audit that reads project
+  Markdown docs, redacts secrets, checks for doc drift, and reports prioritized
+  suggestions without modifying code branches.
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  config-path:
+    description: "Optional path to `.verishift.yml` (defaults to `<target-dir>/.verishift.yml`)."
+    required: false
+    default: ""
+  target-dir:
+    description: "Target repository directory to audit."
+    required: false
+    default: "."
+  llm-provider:
+    description: >-
+      Optional LLM provider override (gemini | vertex_ai | azure_openai |
+      bedrock | openai | anthropic | ollama). Defaults to `.verishift.yml`.
+    required: false
+    default: ""
+  output-format:
+    description: "Report delivery format: `markdown`, `json`, or `github-issue`."
+    required: false
+    default: "github-issue"
+  report-path:
+    description: "File path where the rendered audit report will be written."
+    required: false
+    default: ""
+  dry-run:
+    description: "Validate config, Drift Gate, and redaction without spending LLM credits."
+    required: false
+    default: "false"
+  ignore-drift:
+    description: "Proceed even if the Drift Gate detects stale documentation."
+    required: false
+    default: "false"
+  github-token:
+    description: "GitHub token used to create or update an audit issue when output-format is github-issue."
+    required: false
+    default: "${{ github.token }}"
+  issue-title:
+    description: "GitHub Issue title used when output-format is `github-issue`."
+    required: false
+    default: "VeriShift Trend & Health Audit"
+  issue-label:
+    description: "Label applied to VeriShift audit issues."
+    required: false
+    default: "verishift"
+
+outputs:
+  report-path:
+    description: "Path to the generated VeriShift audit report file."
+    value: ${{ steps.run-audit.outputs.report-path }}
+  status:
+    description: "Audit execution status (`completed`, `dry_run`, or `paused_drift`)."
+    value: ${{ steps.run-audit.outputs.status }}
+  issue-url:
+    description: "URL of the created or updated GitHub Issue (when output-format is `github-issue`)."
+    value: ${{ steps.publish-issue.outputs.issue-url }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: false
+
+    - name: Install VeriShift dependencies
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        uv sync --project "$ACTION_PATH" --frozen --no-dev
+
+    - name: Run VeriShift audit
+      id: run-audit
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_TARGET_DIR: ${{ inputs.target-dir }}
+        INPUT_CONFIG_PATH: ${{ inputs.config-path }}
+        INPUT_LLM_PROVIDER: ${{ inputs.llm-provider }}
+        INPUT_OUTPUT_FORMAT: ${{ inputs.output-format }}
+        INPUT_REPORT_PATH: ${{ inputs.report-path }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_IGNORE_DRIFT: ${{ inputs.ignore-drift }}
+      run: |
+        set -euo pipefail
+
+        case "$INPUT_OUTPUT_FORMAT" in
+          markdown|github-issue)
+            CLI_FORMAT="markdown"
+            DEFAULT_REPORT="verishift-audit-report.md"
+            ;;
+          json)
+            CLI_FORMAT="json"
+            DEFAULT_REPORT="verishift-audit-report.json"
+            ;;
+          *)
+            echo "Error: Unsupported output-format '$INPUT_OUTPUT_FORMAT'. Use markdown, json, or github-issue." >&2
+            exit 1
+            ;;
+        esac
+
+        REPORT_FILE="${INPUT_REPORT_PATH:-$DEFAULT_REPORT}"
+
+        ARGS=(
+          audit "$INPUT_TARGET_DIR"
+          --output "$CLI_FORMAT"
+          --out-file "$REPORT_FILE"
+        )
+
+        if [ -n "$INPUT_CONFIG_PATH" ]; then
+          ARGS+=(--config "$INPUT_CONFIG_PATH")
+        fi
+        if [ -n "$INPUT_LLM_PROVIDER" ]; then
+          ARGS+=(--llm-provider "$INPUT_LLM_PROVIDER")
+        fi
+        if [ "$INPUT_DRY_RUN" = "true" ]; then
+          ARGS+=(--dry-run)
+        fi
+        if [ "$INPUT_IGNORE_DRIFT" = "true" ]; then
+          ARGS+=(--ignore-drift)
+        fi
+
+        set +e
+        uv run --project "$ACTION_PATH" --no-sync verishift "${ARGS[@]}"
+        EXIT_CODE=$?
+        set -e
+
+        if [ "$EXIT_CODE" -eq 0 ]; then
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            STATUS="dry_run"
+          else
+            STATUS="completed"
+          fi
+        elif [ "$EXIT_CODE" -eq 2 ]; then
+          STATUS="paused_drift"
+        else
+          exit "$EXIT_CODE"
+        fi
+
+        echo "report-path=$REPORT_FILE" >> "$GITHUB_OUTPUT"
+        echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+
+    - name: Publish or update GitHub Issue
+      id: publish-issue
+      if: inputs.output-format == 'github-issue'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GH_REPO: ${{ github.repository }}
+        REPORT_FILE: ${{ steps.run-audit.outputs.report-path }}
+        ISSUE_TITLE: ${{ inputs.issue-title }}
+        ISSUE_LABEL: ${{ inputs.issue-label }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "$GH_TOKEN" ]; then
+          echo "Error: github-token is required when output-format is 'github-issue'." >&2
+          exit 1
+        fi
+
+        if [ ! -f "$REPORT_FILE" ]; then
+          echo "Error: Audit report not found at $REPORT_FILE" >&2
+          exit 1
+        fi
+
+        # Ensure label exists when permitted; continue cleanly if token lacks label permissions.
+        gh label create "$ISSUE_LABEL" \
+          --repo "$GH_REPO" \
+          --description "Automated VeriShift health and trend audit" \
+          --color "1d76db" 2>/dev/null || true
+
+        EXISTING_NUMBER="$(
+          gh issue list \
+            --repo "$GH_REPO" \
+            --state open \
+            --limit 100 \
+            --json number,title \
+            --jq ".[] | select(.title == env.ISSUE_TITLE) | .number" \
+          | head -n 1 || true
+        )"
+
+        if [ -n "$EXISTING_NUMBER" ]; then
+          ISSUE_URL="$(
+            gh issue edit "$EXISTING_NUMBER" \
+              --repo "$GH_REPO" \
+              --body-file "$REPORT_FILE"
+          )"
+        else
+          ISSUE_URL="$(
+            gh issue create \
+              --repo "$GH_REPO" \
+              --title "$ISSUE_TITLE" \
+              --body-file "$REPORT_FILE" \
+              --label "$ISSUE_LABEL" \
+            || gh issue create \
+              --repo "$GH_REPO" \
+              --title "$ISSUE_TITLE" \
+              --body-file "$REPORT_FILE"
+          )"
+        fi
+
+        echo "issue-url=$ISSUE_URL" >> "$GITHUB_OUTPUT"
