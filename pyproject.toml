@@ -1,0 +1,67 @@
+[project]
+name = "verishift"
+version = "0.1.0"
+description = "Self-evolving, pluggable app improvement, security & verification engine for CLI, GitHub Actions, Docker, and MCP."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    { name = "Akash Doshi" },
+]
+keywords = [
+    "ai-agents",
+    "cli",
+    "code-quality",
+    "devsecops",
+    "github-actions",
+    "mcp",
+    "security",
+    "verification",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "typer>=0.30.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/akashdoshi5/VeriShift"
+Repository = "https://github.com/akashdoshi5/VeriShift"
+Issues = "https://github.com/akashdoshi5/VeriShift/issues"
+
+[project.scripts]
+verishift = "verishift.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

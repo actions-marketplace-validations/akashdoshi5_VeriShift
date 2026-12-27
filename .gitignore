@@ -1,0 +1,25 @@
+# Python & uv
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# VeriShift local run artifacts
+.verishift-history.json
+reports/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
