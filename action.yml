@@ -51,6 +51,18 @@ inputs:
     description: "Label applied to VeriShift audit issues."
     required: false
     default: "verishift"
+  run-security-scan:
+    description: "Run OSV.dev + CISA KEV/EPSS security scan (automatically skipped if checks.security_scan is false)."
+    required: false
+    default: "false"
+  sarif-path:
+    description: "Optional path to write SARIF v2.1.0 security scan results."
+    required: false
+    default: "verishift-security.sarif"
+  upload-sarif:
+    description: "Upload SARIF results to GitHub Code Scanning (requires security-events: write)."
+    required: false
+    default: "false"
 
 outputs:
   report-path:
@@ -62,6 +74,9 @@ outputs:
   issue-url:
     description: "URL of the created or updated GitHub Issue (when output-format is `github-issue`)."
     value: ${{ steps.publish-issue.outputs.issue-url }}
+  sarif-path:
+    description: "Path to generated SARIF v2.1.0 security scan output (when run-security-scan is true)."
+    value: ${{ steps.run-security-scan.outputs.sarif-path }}
 
 runs:
   using: "composite"
@@ -210,3 +225,31 @@ runs:
         fi
 
         echo "issue-url=$ISSUE_URL" >> "$GITHUB_OUTPUT"
+
+    - name: Run VeriShift security scan (SARIF)
+      id: run-security-scan
+      if: inputs.run-security-scan == 'true'
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_TARGET_DIR: ${{ inputs.target-dir }}
+        INPUT_CONFIG_PATH: ${{ inputs.config-path }}
+        INPUT_SARIF_PATH: ${{ inputs.sarif-path }}
+      run: |
+        set -euo pipefail
+        SEC_ARGS=(
+          security-scan "$INPUT_TARGET_DIR"
+          --output sarif
+          --out-file "$INPUT_SARIF_PATH"
+        )
+        if [ -n "$INPUT_CONFIG_PATH" ]; then
+          SEC_ARGS+=(--config "$INPUT_CONFIG_PATH")
+        fi
+        uv run --project "$ACTION_PATH" --no-sync verishift "${SEC_ARGS[@]}"
+        echo "sarif-path=$INPUT_SARIF_PATH" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: inputs.run-security-scan == 'true' && inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.run-security-scan.outputs.sarif-path }}

@@ -22,6 +22,7 @@ from verishift.core.config import (
 )
 from verishift.core.drift_gate import DriftReport, check_drift, check_drift_from_config
 from verishift.core.redactor import RedactionSummary
+from verishift.plugins.security_guard import SecurityScanReport, run_security_scan
 from verishift.plugins.trend_advisor import (
     AuditReport,
     AuditStatus,
@@ -169,6 +170,21 @@ def run_audit_tool(
     )
 
 
+def run_security_scan_tool(
+    repo_path: str = ".",
+    config_path: str | None = None,
+    include_kev_epss: bool = True,
+) -> SecurityScanReport:
+    """Run VeriShift's `security_guard` CVE/KEV/EPSS + usage & upgrade confidence scan."""
+    target_dir = Path(repo_path).resolve()
+    resolved_config = Path(config_path).resolve() if config_path is not None else None
+    return run_security_scan(
+        target_dir,
+        config_path=resolved_config,
+        include_kev_epss=include_kev_epss,
+    )
+
+
 def create_mcp_server() -> MCPServer:
     """Create and configure the official MCP SDK v2 `MCPServer` for VeriShift."""
     server = MCPServer(
@@ -181,7 +197,8 @@ def create_mcp_server() -> MCPServer:
         instructions=(
             "Use `drift_check` to verify whether project `.md` docs are stale relative to Git "
             "changes, `prepare_audit` for keyless IDE-LLM audits with zero external API keys, "
-            "and `audit` to run VeriShift's configured LLM provider or dry-run validation."
+            "`audit` to run VeriShift's configured LLM provider or dry-run validation, and "
+            "`security_scan` for OSV.dev + CISA KEV/EPSS active-exploit & upgrade confidence scans."
         ),
         version=__version__,
         website_url="https://github.com/akashdoshi5/VeriShift",
@@ -262,6 +279,29 @@ def create_mcp_server() -> MCPServer:
             llm_provider=llm_provider,
         )
 
+    @server.tool(
+        name="security_scan",
+        title="Run Security & Breaking-Change Scan",
+        description=(
+            "Scan Maven, npm, and Python dependencies via OSV.dev, enrich with CISA KEV & EPSS "
+            "active-exploit intelligence, map code usage reachability, and compute 0–100% "
+            "Upgrade Confidence Scores (skipped cleanly if checks.security_scan is false)."
+        ),
+        annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True),
+        structured_output=True,
+    )
+    def security_scan(
+        repo_path: str = ".",
+        config_path: str | None = None,
+        include_kev_epss: bool = True,
+    ) -> SecurityScanReport:
+        logger.info("Running MCP security_scan on %s", repo_path)
+        return run_security_scan_tool(
+            repo_path=repo_path,
+            config_path=config_path,
+            include_kev_epss=include_kev_epss,
+        )
+
     return server
 
 
@@ -288,5 +328,6 @@ __all__ = [
     "run_audit_tool",
     "run_drift_check_tool",
     "run_prepare_audit_tool",
+    "run_security_scan_tool",
     "run_server",
 ]

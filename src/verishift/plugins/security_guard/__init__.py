@@ -1,0 +1,83 @@
+"""Isolated `security_guard` plugin for OSV.dev CVEs, CISA KEV/EPSS, and upgrade confidence."""
+
+from verishift.plugins.security_guard.models import (
+    CodeUsageMatch,
+    Dependency,
+    Ecosystem,
+    EPSSScore,
+    ExploitPriority,
+    KEVEntry,
+    SecurityScanReport,
+    SecurityScanStatus,
+    SignatureDiffFinding,
+    VulnerabilityFinding,
+)
+from verishift.plugins.security_guard.osv_client import (
+    SecurityFeedError,
+    enrich_with_exploit_intelligence,
+    fetch_cisa_kev_catalog,
+    fetch_epss_scores,
+    query_osv_vulnerabilities,
+)
+from verishift.plugins.security_guard.parsers import (
+    count_unpinned_requirements,
+    discover_dependencies,
+    parse_cargo_lock,
+    parse_go_sum,
+    parse_gradle_lockfile,
+    parse_mvn_dependency_tree,
+    parse_package_lock_json,
+    parse_pnpm_lock,
+    parse_pom_xml_dependencies,
+    parse_requirements_txt,
+    parse_uv_lock,
+    parse_yarn_lock,
+)
+from verishift.plugins.security_guard.scanner import (
+    format_security_report,
+    format_security_sarif,
+    run_security_scan,
+)
+from verishift.plugins.security_guard.usage_mapper import (
+    classify_semver_jump,
+    compute_upgrade_confidence,
+    parse_japicmp_output,
+    scan_code_usage,
+)
+
+__all__ = [
+    "CodeUsageMatch",
+    "Dependency",
+    "EPSSScore",
+    "Ecosystem",
+    "ExploitPriority",
+    "KEVEntry",
+    "SecurityFeedError",
+    "SecurityScanReport",
+    "SecurityScanStatus",
+    "SignatureDiffFinding",
+    "VulnerabilityFinding",
+    "classify_semver_jump",
+    "compute_upgrade_confidence",
+    "count_unpinned_requirements",
+    "discover_dependencies",
+    "enrich_with_exploit_intelligence",
+    "fetch_cisa_kev_catalog",
+    "fetch_epss_scores",
+    "format_security_report",
+    "format_security_sarif",
+    "parse_cargo_lock",
+    "parse_go_sum",
+    "parse_gradle_lockfile",
+    "parse_japicmp_output",
+    "parse_mvn_dependency_tree",
+    "parse_package_lock_json",
+    "parse_pnpm_lock",
+    "parse_pom_xml_dependencies",
+    "parse_requirements_txt",
+    "parse_uv_lock",
+    "parse_yarn_lock",
+    "query_osv_vulnerabilities",
+    "run_security_scan",
+    "scan_code_usage",
+]

@@ -182,6 +182,41 @@
       "examples": [
         "Scan this repository and draft starter VeriShift documentation and config without overwriting existing files."
       ]
+    },
+    {
+      "id": "security_scan",
+      "name": "Security & Breaking-Change Guard",
+      "description": "Scan Maven, npm, and Python lockfiles via OSV.dev, prioritize actively exploited market vulnerabilities (CISA KEV & EPSS), map actual code usage reachability, and compute a 0-100% Upgrade Confidence Score.",
+      "tags": [
+        "security",
+        "osv",
+        "cisa-kev",
+        "epss",
+        "reachability",
+        "upgrade-confidence"
+      ],
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/markdown"
+      ],
+      "inputs": {
+        "repo_path": "Target repository directory path (default: '.')",
+        "config_path": "Optional path to `.verishift.yml`",
+        "include_kev_epss": "Boolean flag to enrich CVEs with CISA KEV & EPSS exploitability scores"
+      },
+      "artifacts": [
+        {
+          "name": "SecurityScanReport",
+          "mimeType": "application/json",
+          "description": "Prioritized vulnerability findings with minimum fixed versions, CISA KEV/EPSS active-exploit flags, code usage file:line locations, breaking signature diffs, and 0-100% Upgrade Confidence Scores."
+        }
+      ],
+      "examples": [
+        "Scan this repository for actively exploited CVEs and compute upgrade confidence scores."
+      ]
     }
   ]
 }

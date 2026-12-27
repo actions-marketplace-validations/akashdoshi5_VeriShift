@@ -93,7 +93,7 @@ class TestMCPv2StandardsCompliance:
             return sorted(tool.name for tool in tools)
 
         tool_names = anyio.run(_list)
-        assert tool_names == ["audit", "drift_check", "prepare_audit"]
+        assert tool_names == ["audit", "drift_check", "prepare_audit", "security_scan"]
 
 
 class TestMCPToolsExecution:
@@ -194,10 +194,21 @@ class TestMCPToolsExecution:
             "docs_paths:\n"
             '  - "docs/DOMAIN.md"\n'
             "checks:\n"
-            "  trend_audit: false\n",
+            "  trend_audit: false\n"
+            "  security_scan: false\n",
             encoding="utf-8",
         )
         skipped = run_prepare_audit_tool(repo_path=str(tmp_path))
         assert skipped.status is AuditStatus.SKIPPED
         assert skipped.user_prompt is None
         assert skipped.warning is not None
+
+        server = create_mcp_server()
+
+        async def _call_sec() -> Any:
+            return await server.call_tool("security_scan", {"repo_path": str(tmp_path)})
+
+        sec_res = anyio.run(_call_sec)
+        assert not sec_res.is_error
+        assert sec_res.structured_content is not None
+        assert sec_res.structured_content["status"] == "skipped"

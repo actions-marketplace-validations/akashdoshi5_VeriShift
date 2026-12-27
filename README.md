@@ -22,9 +22,9 @@ VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/V
 | :--- | :--- | :---: | :---: | :--- |
 | **Health & Trend Audit** | `checks.trend_audit` | `true` | Yes *(or keyless MCP / `--dry-run`)* | Rates **Baseline Health (0–100)** and ranks prioritized improvements on a **15-point rubric** (Impact, Drop-in Safety, Effort) with 90-day snooze suppression. |
 | **Documentation Drift Gate** | `checks.drift_gate` | `true` | No | Uses `git diff --name-only` to flag when high-signal files (`pom.xml`, `package.json`, `pyproject.toml`, `schema.sql`, routes/controllers/batch configs) changed with zero `.md` updates. |
-| **Security & CVE Scans** | `checks.security_scan` | `true` | No *(Phase 3 OSV.dev + AST)* | Runs dependency CVE/breaking-change checks and security recommendations. Set `false` to skip if your team already uses Snyk, Wiz, or Dependabot. |
+| **Security & CVE Scans** | `checks.security_scan` | `true` | No | Scans Maven, Gradle, npm, Yarn, pnpm, Python (`uv.lock`/`requirements.txt`), Go (`go.sum`), and Rust (`Cargo.lock`) via **OSV.dev + CISA KEV & EPSS**, maps code usage reachability, computes a **0–100% Upgrade Confidence Score**, and outputs Markdown, JSON, or **SARIF v2.1.0**. Set `false` to skip if your team already uses Snyk, Wiz, or Dependabot. |
 | **Category Filters** | `checks.disabled_categories` | `[]` | No | Suppress specific suggestion categories (e.g. `["security", "dx"]`) in audit reports. |
-| **Autonomous Verified PRs** | `checks.auto_pr` | `false` | Yes *(Phase 4)* | Opt-in isolated worktree PR creation (off by default—VeriShift is strictly read-only unless enabled). |
+| **Autonomous Verified PRs** | `checks.auto_pr` | `false` | Optional | Opt-in isolated Git worktree + 4-layer verification gate (Shadow Diff/Redactor, Tests, Playwright Smoke, Lint) + bounded 3-attempt self-healing + Proof Report & Rollback Plan. Off by default—VeriShift stays strictly read-only unless enabled. |
 | **Pre-LLM Secret Redactor** | `redaction.custom_patterns` | **Always ON** | No | Always strips API keys, Bearer tokens, PEM keys, URL/DB credentials, private IPv4s, and custom regexes before external LLM calls. |
 
 ### Example: Skip Security Scans in `.verishift.yml`
@@ -76,10 +76,17 @@ uv run verishift audit /path/to/your-repo --dry-run
 
 # 3. Run a live audit (Gemini, offline Ollama, Vertex AI OIDC, Bedrock, Azure, or Corporate Gateway)
 uv run verishift audit /path/to/your-repo --llm-provider ollama
+
+# 4. Scan dependencies for latest actively exploited CVEs (OSV.dev + CISA KEV/EPSS + reachability)
+uv run verishift security-scan /path/to/your-repo --output markdown
+uv run verishift security-scan /path/to/your-repo --output sarif --out-file verishift-security.sarif
+
+# 5. Preview isolated worktree & 4-layer verified PR workflow
+uv run verishift implement <suggestion-or-cve-id> --target-dir /path/to/your-repo --dry-run
 ```
 
 ### Run via MCP Server (Keyless IDE Mode)
-Inspect or connect VeriShift's official MCP SDK v2 server (`drift_check`, keyless `prepare_audit`, and `audit`):
+Inspect or connect VeriShift's official MCP SDK v2 server (`drift_check`, keyless `prepare_audit`, `audit`, and `security_scan`):
 ```bash
 uv run mcp dev src/verishift/mcp_server.py
 ```
@@ -110,7 +117,7 @@ jobs:
         with: { output-format: "github-issue", github-token: "${{ secrets.GITHUB_TOKEN }}" }
 ```
 
-For **zero static API keys** using GitHub Actions OIDC (**Vertex AI**, **AWS Bedrock**, **Azure OpenAI**) or corporate internal gateways, see **[docs/ENTERPRISE_CICD.md](docs/ENTERPRISE_CICD.md)**.
+To also run **OSV.dev + CISA KEV/EPSS** scanning and upload **SARIF v2.1.0** to GitHub Code Scanning, add `run-security-scan: "true"` and `upload-sarif: "true"` (with `security-events: write`). For **zero static API keys** using GitHub Actions OIDC (**Vertex AI**, **AWS Bedrock**, **Azure OpenAI**) or corporate internal gateways, see **[docs/ENTERPRISE_CICD.md](docs/ENTERPRISE_CICD.md)**.
 
 ---
 
@@ -118,10 +125,10 @@ For **zero static API keys** using GitHub Actions OIDC (**Vertex AI**, **AWS Bed
 
 ```text
 src/verishift/
-├── cli.py              # Typer CLI entry point (`verishift init`, `verishift audit`)
-├── mcp_server.py       # Official MCP SDK v2 Server (`drift_check`, `prepare_audit`, `audit`)
+├── cli.py              # Typer CLI (`init`, `audit`, `security-scan`, `implement`)
+├── mcp_server.py       # Official MCP SDK v2 Server (`drift_check`, `prepare_audit`, `audit`, `security_scan`)
 ├── core/               # Shared plumbing (config, redactor, drift gate, LLM adapter, initializer)
-├── plugins/            # Isolated feature plugins (`trend_advisor/`)
+├── plugins/            # Isolated plugins (`trend_advisor/`, `security_guard/`, `verifier_pr/`)
 └── prompts/            # Packaged prompt templates (`trend_audit.yaml`)
 tests/
 ├── unit/               # Unit test suite

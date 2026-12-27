@@ -16,7 +16,18 @@ from verishift.core.config import (
 )
 from verishift.core.initializer import initialize_repository
 from verishift.core.llm_adapter import LLMAdapterError
+from verishift.plugins.security_guard import (
+    SecurityFeedError,
+    format_security_report,
+    run_security_scan,
+)
 from verishift.plugins.trend_advisor import AuditStatus, format_audit_report, run_trend_audit
+from verishift.plugins.verifier_pr import (
+    ImplementationStatus,
+    WorktreeError,
+    format_implementation_report,
+    run_verified_implementation,
+)
 
 app = typer.Typer(
     name="verishift",
@@ -30,6 +41,14 @@ class AuditOutputFormat(StrEnum):
 
     MARKDOWN = "markdown"
     JSON = "json"
+
+
+class SecurityOutputFormat(StrEnum):
+    """CLI output format options for `verishift security-scan`."""
+
+    MARKDOWN = "markdown"
+    JSON = "json"
+    SARIF = "sarif"
 
 
 def _version_callback(value: bool) -> None:
@@ -198,3 +217,178 @@ def audit(
         if report.warning:
             typer.echo(f"Warning: {report.warning}", err=True)
         raise typer.Exit(code=2)
+
+
+@app.command("security-scan")
+def security_scan(
+    target_dir: Annotated[
+        Path,
+        typer.Argument(
+            help="Target repository directory to scan for CVEs, active exploits, and code usage.",
+        ),
+    ] = Path("."),
+    config: Annotated[
+        Path | None,
+        typer.Option(
+            "--config",
+            "-c",
+            help="Optional path to `.verishift.yml` (defaults to `<target_dir>/.verishift.yml`).",
+        ),
+    ] = None,
+    output: Annotated[
+        SecurityOutputFormat,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Report format (`markdown`, `json`, or `sarif`).",
+        ),
+    ] = SecurityOutputFormat.MARKDOWN,
+    out_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--out-file",
+            help="Optional file path to write the rendered security report.",
+        ),
+    ] = None,
+    skip_kev_epss: Annotated[
+        bool,
+        typer.Option(
+            "--skip-kev-epss",
+            help="Skip CISA KEV and FIRST.org EPSS active-exploit enrichment.",
+        ),
+    ] = False,
+    fail_on_exploited: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-exploited",
+            help="Exit with code 3 when actively exploited CVEs (CISA KEV / high EPSS) are found.",
+        ),
+    ] = False,
+) -> None:
+    """Scan dependencies via OSV.dev + CISA KEV/EPSS, map code usage & upgrade confidence."""
+    try:
+        report = run_security_scan(
+            target_dir,
+            config_path=config,
+            include_kev_epss=not skip_kev_epss,
+        )
+    except (FileNotFoundError, ValueError, ValidationError, SecurityFeedError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    rendered = format_security_report(
+        report,
+        output_format=(
+            "sarif"
+            if output is SecurityOutputFormat.SARIF
+            else ("json" if output is SecurityOutputFormat.JSON else "markdown")
+        ),
+    )
+
+    if out_file is not None:
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_text(rendered, encoding="utf-8")
+        typer.echo(f"Wrote {output.value} security report to {out_file}")
+    else:
+        typer.echo(rendered, nl=False)
+
+    if fail_on_exploited and report.actively_exploited_count > 0:
+        typer.echo(
+            f"Alert: {report.actively_exploited_count} actively exploited CVE(s) found.",
+            err=True,
+        )
+        raise typer.Exit(code=3)
+
+
+@app.command("implement")
+def implement(
+    suggestion_id: Annotated[
+        str,
+        typer.Argument(
+            help="Suggestion or CVE ID to implement in an isolated Git worktree.",
+        ),
+    ],
+    target_dir: Annotated[
+        Path,
+        typer.Option(
+            "--target-dir",
+            "-d",
+            help="Target repository directory.",
+        ),
+    ] = Path("."),
+    config: Annotated[
+        Path | None,
+        typer.Option(
+            "--config",
+            "-c",
+            help="Optional path to `.verishift.yml`.",
+        ),
+    ] = None,
+    test_cmd: Annotated[
+        str | None,
+        typer.Option(
+            "--test-cmd",
+            help="Override Layer 2 characterization/unit test command.",
+        ),
+    ] = None,
+    smoke_cmd: Annotated[
+        str | None,
+        typer.Option(
+            "--smoke-cmd",
+            help="Optional Layer 3 semantic Playwright/smoke test command.",
+        ),
+    ] = None,
+    lint_cmd: Annotated[
+        str | None,
+        typer.Option(
+            "--lint-cmd",
+            help="Override Layer 4 linter command.",
+        ),
+    ] = None,
+    create_pr: Annotated[
+        bool,
+        typer.Option(
+            "--create-pr",
+            help="Open a GitHub PR after passing all 4 layers (requires checks.auto_pr: true).",
+        ),
+    ] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Preview isolated worktree branch, proof report, and rollback plan.",
+        ),
+    ] = False,
+    output: Annotated[
+        AuditOutputFormat,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Report format (`markdown` or `json`).",
+        ),
+    ] = AuditOutputFormat.MARKDOWN,
+) -> None:
+    """Implement a suggestion in an isolated worktree with the 4-layer verification gate."""
+    try:
+        result = run_verified_implementation(
+            target_dir,
+            suggestion_id,
+            config_path=config,
+            test_command=test_cmd,
+            smoke_command=smoke_cmd,
+            lint_command=lint_cmd,
+            create_pr=create_pr,
+            dry_run=dry_run,
+        )
+    except (FileNotFoundError, ValueError, ValidationError, WorktreeError, RuntimeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    rendered = format_implementation_report(
+        result,
+        output_format="json" if output is AuditOutputFormat.JSON else "markdown",
+    )
+    typer.echo(rendered, nl=False)
+
+    if result.status is ImplementationStatus.FAILED_AFTER_RETRIES:
+        raise typer.Exit(code=1)

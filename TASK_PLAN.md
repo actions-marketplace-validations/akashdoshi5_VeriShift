@@ -21,8 +21,8 @@
 - [x] **Step 14 — Daily Self-Update CI:** Add `renovate.json` (`schedule:daily`, `platformAutomerge: true`), `.github/workflows/ci.yml` (pytest + ruff + `google/osv-scanner-action`), and `.github/workflows/meta-shift.yml` (Tier 2 A/B Eval gate).
 
 ## Phase 3: Security & Breaking-Change Guard (`plugins/security_guard/`)
-- [ ] **Step 15 — Dependency, OSV.dev & Active-Exploit (CISA KEV / EPSS) Scanner:** Parse `mvn dependency:tree`, `package-lock.json`, and Python `requirements.txt` / `uv.lock` (respecting `checks.security_scan` and `host_rules`), query OSV.dev for latest CVEs and minimum fixed versions, and enrich with CISA KEV (Known Exploited Vulnerabilities) & EPSS exploitability signals to surface actively exploited market vulnerabilities first.
-- [ ] **Step 16 — Usage Mapping & Confidence Score:** Scan actual code usage (`jdeps`/`Tree-sitter`), diff signatures (`japicmp`), and compute the 0–100% Upgrade Confidence Score. Expose `security_scan` in CLI and MCP Server.
+- [x] **Step 15 — Dependency, OSV.dev & Active-Exploit (CISA KEV / EPSS) Scanner:** Parse `mvn dependency:tree`, `package-lock.json`, and Python `requirements.txt` / `uv.lock` (respecting `checks.security_scan` and `host_rules`), query OSV.dev for latest CVEs and minimum fixed versions, and enrich with CISA KEV (Known Exploited Vulnerabilities) & EPSS exploitability signals to surface actively exploited market vulnerabilities first.
+- [x] **Step 16 — Usage Mapping & Confidence Score:** Scan actual code usage (`jdeps`/`Tree-sitter`), diff signatures (`japicmp`), and compute the 0–100% Upgrade Confidence Score. Expose `security_scan` in CLI and MCP Server.
 
 ## Phase 4: Autonomous Verified PRs (`plugins/verifier_pr/`)
-- [ ] **Step 17 — Isolated Worktree & 4-Layer Verification Gate:** Implement `verishift implement <id>` in a Git worktree with Shadow Diffing, Characterization Tests, semantic Playwright smoke checks, bounded 3-attempt self-healing, and PR creation with Proof Report + Rollback Plan + Decision Provenance.
+- [x] **Step 17 — Isolated Worktree & 4-Layer Verification Gate:** Implement `verishift implement <id>` in a Git worktree with Shadow Diffing, Characterization Tests, semantic Playwright smoke checks, bounded 3-attempt self-healing, and PR creation with Proof Report + Rollback Plan + Decision Provenance.
