@@ -12,6 +12,7 @@ from verishift.core.config import load_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENOVATE_PATH = REPO_ROOT / "renovate.json"
+RENOVATE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "renovate.yml"
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 META_SHIFT_PATH = REPO_ROOT / ".github" / "workflows" / "meta-shift.yml"
 DAILY_SELF_EVOLUTION_PATH = REPO_ROOT / ".github" / "workflows" / "daily-self-evolution.yml"
@@ -24,7 +25,30 @@ def test_renovate_config_daily_schedule_and_automerge() -> None:
 
     assert "schedule:daily" in data["extends"]
     assert data["platformAutomerge"] is True
+    assert data["osvVulnerabilityAlerts"] is True
+    assert data["dependencyDashboard"] is True
+    assert data["lockFileMaintenance"]["enabled"] is True
+    assert data["minimumReleaseAge"] == "3 days"
     assert data["vulnerabilityAlerts"]["enabled"] is True
+    assert data["vulnerabilityAlerts"]["minimumReleaseAge"] == "0 days"
+
+
+def test_renovate_self_hosted_workflow() -> None:
+    assert RENOVATE_WORKFLOW_PATH.is_file()
+    data = yaml.safe_load(RENOVATE_WORKFLOW_PATH.read_text(encoding="utf-8"))
+
+    triggers = data.get("on") or data.get(True)
+    assert triggers["schedule"] == [{"cron": "0 6 * * *"}]
+    assert data["permissions"]["pull-requests"] == "write"
+    assert data["permissions"]["contents"] == "write"
+
+    steps = data["jobs"]["renovate"]["steps"]
+    uses_list = [step.get("uses", "") for step in steps]
+    assert any(u.startswith("renovatebot/github-action@v") for u in uses_list)
+
+    unsafe_expr = re.compile(r"\$\{\{\s*(?:inputs|github\.event)\.")
+    for step in steps:
+        assert not unsafe_expr.search(step.get("run", ""))
 
 
 def test_ci_workflow_runs_pytest_ruff_and_osv_scanner() -> None:
@@ -42,7 +66,9 @@ def test_ci_workflow_runs_pytest_ruff_and_osv_scanner() -> None:
     assert "uv run pytest" in runs
     assert "tests.benchmarks.evaluate" in runs
 
-    assert jobs["osv-scanner"]["uses"].startswith("google/osv-scanner-action/")
+    osv_uses = jobs["osv-scanner"]["uses"]
+    assert osv_uses.startswith("google/osv-scanner-action/")
+    assert re.search(r"@v\d+\.\d+\.\d+$", osv_uses), "Pin osv-scanner-action to a real semver tag"
 
 
 def test_meta_shift_workflow_runs_ab_eval_gate_safely() -> None:

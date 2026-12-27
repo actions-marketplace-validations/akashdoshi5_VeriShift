@@ -2,23 +2,90 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "schedule:daily"
+    "schedule:daily",
+    ":semanticCommits",
+    ":preserveSemverRanges"
   ],
+  "timezone": "UTC",
+  "dependencyDashboard": true,
+  "dependencyDashboardTitle": "Dependency Dashboard (Renovate)",
+  "osvVulnerabilityAlerts": true,
   "platformAutomerge": true,
   "automergeType": "pr",
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 3,
   "labels": [
     "dependencies"
   ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on monday"
+    ],
+    "automerge": true
+  },
   "vulnerabilityAlerts": {
     "enabled": true,
     "labels": [
       "security"
     ],
-    "automerge": true
+    "automerge": true,
+    "minimumReleaseAge": "0 days"
   },
   "packageRules": [
     {
-      "description": "Automerge patch and minor updates once CI and OSV gates pass",
+      "description": "Prioritize and immediately patch known vulnerabilities with zero wait period",
+      "matchCategories": [
+        "security"
+      ],
+      "minimumReleaseAge": "0 days",
+      "automerge": true,
+      "prPriority": 10,
+      "addLabels": [
+        "security"
+      ]
+    },
+    {
+      "description": "Group Python lint and test tooling into one tidy PR",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "ruff",
+        "pytest",
+        "/^pytest-/"
+      ],
+      "groupName": "python dev tooling",
+      "automerge": true
+    },
+    {
+      "description": "Automerge patch, minor, and digest updates once CI and OSV gates pass",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Group non-major GitHub Actions updates",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "github actions",
+      "automerge": true
+    },
+    {
+      "description": "Keep Docker base images fresh and automerge non-major updates",
+      "matchManagers": [
+        "dockerfile"
+      ],
       "matchUpdateTypes": [
         "minor",
         "patch",

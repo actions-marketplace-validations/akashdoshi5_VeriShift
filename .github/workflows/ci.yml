@@ -52,7 +52,9 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.1
     with:
+      upload-sarif: false
+      fail-on-vuln: true
       scan-args: |-
         --lockfile=uv.lock
