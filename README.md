@@ -121,6 +121,19 @@ To also run **OSV.dev + CISA KEV/EPSS** scanning and upload **SARIF v2.1.0** to 
 
 ---
 
+## Automated Daily Self-Maintenance (How VeriShift Stays Fresh)
+
+VeriShift dogfoods itself via four automated GitHub Actions workflows so the codebase, dependencies, and benchmarks never go stale:
+
+| Workflow | File | Schedule / Trigger | What It Does |
+| :--- | :--- | :--- | :--- |
+| **Daily Self-Evolution** | `.github/workflows/daily-self-evolution.yml` | Daily 07:00 UTC & manual | Runs `verishift security-scan` (OSV.dev + CISA KEV/EPSS) and `verishift audit` against `.verishift.yml` (live Gemini Search Grounding when `GEMINI_API_KEY` is set, `$0.00` dry-run fallback otherwise) and updates a single rolling GitHub Issue. |
+| **Daily Renovate Updates** | `.github/workflows/renovate.yml` + `renovate.json` | Daily 06:00 UTC & manual | Self-hosted Renovate (`renovatebot/github-action`) with OSV vulnerability alerts, weekly `uv.lock` maintenance, 3-day supply-chain release buffer (`0 days` for CVEs), and a rolling Dependency Dashboard issue—working out of the box with `GITHUB_TOKEN`. |
+| **CI + OSV Scanner** | `.github/workflows/ci.yml` | Every push / PR to `main` | Runs `ruff check`, `ruff format --check`, `pytest`, `verishift --help`, Golden Benchmark dry-run, and Google's `osv-scanner-action` against `uv.lock`. |
+| **Meta-Shift A/B Eval Gate** | `.github/workflows/meta-shift.yml` | Prompt/model PRs & Mondays | Benchmarks candidate vs. baseline on Accuracy, Latency, and Token Cost before merging prompt or adapter changes. |
+
+---
+
 ## Project Structure & Documentation
 
 ```text
