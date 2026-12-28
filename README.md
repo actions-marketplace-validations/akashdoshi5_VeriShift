@@ -8,13 +8,14 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-green.svg)](LICENSE)
 [![Container](https://img.shields.io/badge/GHCR-verishift-blue?logo=docker)](https://github.com/akashdoshi5/VeriShift/pkgs/container/verishift)
 
-**Self-Evolving, Pluggable App Improvement, Security & Verification Engine**
+**Catch stale docs, strip secrets before AI audits, and prioritize reachable CVEs — keyless by default.**
 
-VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/VeriShift)) is an open-source (Apache-2.0), plugin-based Python CLI, reusable GitHub Action, hardened non-root Docker container, and official MCP SDK v2 Server that reads project `.md` documentation, evaluates app health, detects documentation drift, researches current engineering trends, and surfaces prioritized, multi-audience recommendations—without modifying code branches or sending secrets outside your boundary.
+VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/VeriShift)) is an open-source (Apache-2.0), stateless CLI, MCP SDK v2 Server, hardened Docker container, and GitHub Action. Run **keyless doc-drift & architecture audits** inside your IDE (Cursor, Claude, VS Code, Antigravity), cut through CVE noise with **OSV.dev + CISA KEV/EPSS + AST code reachability**, and verify dependency fixes inside **isolated Git worktrees**—without sending secrets outside your boundary.
 
 ![VeriShift Architecture Trend Audit, Security Guard, and Verified Worktree Demo](docs/assets/verishift-demo.svg)
 
-_Captured from real VeriShift runs: keyless MCP `prepare_audit` (validated via `LLMAuditPayload`), live `security-scan` (OSV.dev + CISA KEV + FIRST.org EPSS + AST reachability), and isolated worktree `implement`._
+_Captured from real VeriShift runs: keyless MCP `prepare_audit` (validated via `LLMAuditPayload`), live `security-scan` (OSV.dev + CISA KEV + FIRST.org EPSS + AST reachability), and isolated worktree `implement`._  
+**Live proof:** See VeriShift running daily on itself right now → **[Issue #1 — Daily Self-Evolution Report](https://github.com/akashdoshi5/VeriShift/issues/1)** · **[Issue #2 — Renovate Dashboard](https://github.com/akashdoshi5/VeriShift/issues/2)**
 
 <details>
 <summary><strong>See Real Legacy Enterprise Audit Demo (ClaimsPortal Legacy — Java 8 / JSP / Tomcat 9 / Oracle SQL)</strong></summary>
@@ -86,33 +87,32 @@ See the full configuration reference and 5 copy-paste team profiles in **[docs/C
 Requires Python 3.11+ (or Docker).
 
 ```bash
-# Option 1: Run directly without installing via PyPI
-uvx verishift --help
-
-# Option 2: Install via pip / uv
+# Option 1: Install from PyPI
 pip install verishift
 
-# Option 3: From source
-uv sync
+# Option 2: Run directly without installing via uvx
+uvx verishift --help
 ```
+
+_Tip: If you use `uvx` instead of `pip install`, prefix any command below with `uvx` (e.g. `uvx verishift security-scan .`)._
 
 ```bash
 # 1. Bootstrap starter docs/DOMAIN.md, docs/ARCHITECTURE_AND_DATA.md, and .verishift.yml
-uv run verishift init /path/to/your-repo
+verishift init /path/to/your-repo
 
 # 2. Preview safely with $0.00 spend (checks Drift Gate + secret redaction)
-uv run verishift audit /path/to/your-repo --dry-run
+verishift audit /path/to/your-repo --dry-run
 
-# 3. Run a live audit (Gemini, offline Ollama, Vertex AI OIDC, Bedrock, Azure, or Corporate Gateway)
-uv run verishift audit /path/to/your-repo --llm-provider ollama
+# 3. Run a live audit (offline Ollama, Gemini, OpenAI, Anthropic, Vertex AI OIDC, Bedrock, Azure, or Corporate Gateway)
+verishift audit /path/to/your-repo --llm-provider ollama
 
 # 4. Scan dependencies for latest actively exploited CVEs (OSV.dev + CISA KEV/EPSS + reachability)
-uv run verishift security-scan /path/to/your-repo --output markdown
-uv run verishift security-scan /path/to/your-repo --output sarif --out-file verishift-security.sarif
+verishift security-scan /path/to/your-repo --output markdown
+verishift security-scan /path/to/your-repo --output sarif --out-file verishift-security.sarif
 
 # 5. Preview or apply a verified CVE/dependency bump in an isolated Git worktree
-uv run verishift implement CVE-2026-0001 --target-dir /path/to/your-repo --dry-run
-uv run verishift implement CVE-2026-0001 --package urllib3 --target-version 2.2.2 --target-dir /path/to/your-repo
+verishift implement CVE-2026-0001 --target-dir /path/to/your-repo --dry-run
+verishift implement CVE-2026-0001 --package urllib3 --target-version 2.2.2 --target-dir /path/to/your-repo
 ```
 
 ### Run via MCP Server or Installable IDE Plugin (Keyless IDE Mode)
