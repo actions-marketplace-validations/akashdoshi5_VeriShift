@@ -23,8 +23,11 @@ from verishift.plugins.security_guard import (
 )
 from verishift.plugins.trend_advisor import AuditStatus, format_audit_report, run_trend_audit
 from verishift.plugins.verifier_pr import (
+    DependencyBumpSpec,
     ImplementationStatus,
+    PatchGenerator,
     WorktreeError,
+    build_dependency_bump_patch_generator,
     format_implementation_report,
     run_verified_implementation,
 )
@@ -300,6 +303,31 @@ def security_scan(
         raise typer.Exit(code=3)
 
 
+_VULN_ID_PREFIXES = ("CVE-", "GHSA-", "PYSEC-", "RUSTSEC-", "GO-")
+
+
+def _resolve_cve_bump_spec(
+    target_dir: Path,
+    suggestion_id: str,
+    *,
+    config_path: Path | None,
+) -> DependencyBumpSpec | None:
+    """Resolve a CVE/OSV/GHSA ID to a dependency bump spec via security_guard (CLI root)."""
+    needle = suggestion_id.strip().upper()
+    if not needle.startswith(_VULN_ID_PREFIXES):
+        return None
+    report = run_security_scan(target_dir, config_path=config_path, include_kev_epss=False)
+    for finding in report.findings:
+        ids = {finding.vuln_id.upper(), *(c.upper() for c in finding.cve_ids)}
+        if needle in ids and finding.min_fixed_version:
+            return DependencyBumpSpec(
+                package=finding.package_name,
+                target_version=finding.min_fixed_version,
+                ecosystem=finding.ecosystem.value,
+            )
+    return None
+
+
 @app.command("implement")
 def implement(
     suggestion_id: Annotated[
@@ -322,6 +350,29 @@ def implement(
             "--config",
             "-c",
             help="Optional path to `.verishift.yml`.",
+        ),
+    ] = None,
+    package: Annotated[
+        str | None,
+        typer.Option(
+            "--package",
+            "-p",
+            help="Optional package name to bump (e.g. urllib3, express, group:artifact).",
+        ),
+    ] = None,
+    target_version: Annotated[
+        str | None,
+        typer.Option(
+            "--target-version",
+            "-v",
+            help="Target version to bump `--package` to inside the isolated worktree.",
+        ),
+    ] = None,
+    ecosystem: Annotated[
+        str | None,
+        typer.Option(
+            "--ecosystem",
+            help="Optional ecosystem filter (`pypi`, `npm`, `maven`).",
         ),
     ] = None,
     test_cmd: Annotated[
@@ -368,19 +419,47 @@ def implement(
         ),
     ] = AuditOutputFormat.MARKDOWN,
 ) -> None:
-    """Implement a suggestion in an isolated worktree with the 4-layer verification gate."""
+    """Implement a suggestion or CVE fix in an isolated worktree with the 4-layer gate."""
     try:
+        patch_generator: PatchGenerator | None = None
+        if package or target_version:
+            if not (package and target_version):
+                msg = "Both --package and --target-version must be provided together."
+                raise ValueError(msg)
+            spec = DependencyBumpSpec(
+                package=package,
+                target_version=target_version,
+                ecosystem=ecosystem,
+            )
+            patch_generator = build_dependency_bump_patch_generator(spec)
+        elif not dry_run:
+            resolved_spec = _resolve_cve_bump_spec(
+                target_dir,
+                suggestion_id,
+                config_path=config,
+            )
+            if resolved_spec is not None:
+                patch_generator = build_dependency_bump_patch_generator(resolved_spec)
+
         result = run_verified_implementation(
             target_dir,
             suggestion_id,
             config_path=config,
+            patch_generator=patch_generator,
             test_command=test_cmd,
             smoke_command=smoke_cmd,
             lint_command=lint_cmd,
             create_pr=create_pr,
             dry_run=dry_run,
         )
-    except (FileNotFoundError, ValueError, ValidationError, WorktreeError, RuntimeError) as exc:
+    except (
+        FileNotFoundError,
+        ValueError,
+        ValidationError,
+        WorktreeError,
+        SecurityFeedError,
+        RuntimeError,
+    ) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
 

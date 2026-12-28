@@ -1,0 +1,17 @@
+{
+  "name": "verishift",
+  "displayName": "VeriShift",
+  "version": "0.2.0",
+  "description": "Zero-intrusion app health auditing, documentation drift detection, OSV/KEV/EPSS active-exploit scanning, and verified upgrade workflows via MCP.",
+  "author": {
+    "name": "Akash Doshi",
+    "url": "https://github.com/akashdoshi5"
+  },
+  "homepage": "https://github.com/akashdoshi5/VeriShift",
+  "repository": "https://github.com/akashdoshi5/VeriShift",
+  "suggestedPrompts": [
+    "Run a keyless VeriShift health and trend audit on this repository",
+    "Scan this project's dependencies for actively exploited CVEs with CISA KEV and EPSS",
+    "Check whether our project documentation has drifted from recent Git changes"
+  ]
+}

@@ -21,9 +21,15 @@ DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OLLAMA_MODEL = "llama3.2"
 DEFAULT_BEDROCK_MODEL = "anthropic.claude-3-5-sonnet-20241022-v2:0"
 DEFAULT_GATEWAY_MODEL = "gpt-4o-mini"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+DEFAULT_ANTHROPIC_MODEL = "claude-3-5-haiku-latest"
 DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
+DEFAULT_ANTHROPIC_VERSION = "2023-06-01"
+DEFAULT_ANTHROPIC_MAX_TOKENS = 4096
 DEFAULT_HTTP_TIMEOUT_SECONDS = 60.0
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -69,6 +75,23 @@ GEMINI_PRICING_TABLE: dict[str, ModelPricing] = {
     "gemini-2.5-flash": ModelPricing(input_per_million_usd=0.30, output_per_million_usd=2.50),
     "gemini-2.5-pro": ModelPricing(input_per_million_usd=1.25, output_per_million_usd=10.00),
     "gemini-2.0-flash": ModelPricing(input_per_million_usd=0.10, output_per_million_usd=0.40),
+}
+OPENAI_PRICING_TABLE: dict[str, ModelPricing] = {
+    "gpt-4o-mini": ModelPricing(input_per_million_usd=0.15, output_per_million_usd=0.60),
+    "gpt-4o": ModelPricing(input_per_million_usd=2.50, output_per_million_usd=10.00),
+    "gpt-4.1-mini": ModelPricing(input_per_million_usd=0.40, output_per_million_usd=1.60),
+    "gpt-4.1": ModelPricing(input_per_million_usd=2.00, output_per_million_usd=8.00),
+    "o3-mini": ModelPricing(input_per_million_usd=1.10, output_per_million_usd=4.40),
+}
+ANTHROPIC_PRICING_TABLE: dict[str, ModelPricing] = {
+    "claude-3-5-haiku-latest": ModelPricing(
+        input_per_million_usd=0.80, output_per_million_usd=4.00
+    ),
+    "claude-3-5-sonnet-latest": ModelPricing(
+        input_per_million_usd=3.00, output_per_million_usd=15.00
+    ),
+    "claude-sonnet-4-0": ModelPricing(input_per_million_usd=3.00, output_per_million_usd=15.00),
+    "claude-opus-4-0": ModelPricing(input_per_million_usd=15.00, output_per_million_usd=75.00),
 }
 DEFAULT_PAID_PRICING = ModelPricing(input_per_million_usd=0.50, output_per_million_usd=2.50)
 FREE_PRICING = ModelPricing(input_per_million_usd=0.0, output_per_million_usd=0.0)
@@ -1146,31 +1169,186 @@ class OpenAICompatibleGatewayAdapter(LLMAdapter):
 
 
 class OpenAIAdapter(LLMAdapter):
-    """Extensible stub hook for direct OpenAI API."""
+    """First-class direct OpenAI Chat Completions adapter using httpx (no vendor SDK)."""
 
     provider = LLMProvider.OPENAI
     is_external = True
 
-    def _invoke(self, request: LLMRequest) -> LLMResponse:
-        msg = (
-            "OpenAIAdapter is an extensible stub hook. Use 'openai_compatible', 'azure_openai', "
-            "'gemini', or 'ollama', or subclass OpenAIAdapter._invoke."
+    def __init__(
+        self,
+        *,
+        api_key: SecretStr | None = None,
+        model: str = "auto-latest",
+        max_cost_per_run_usd: float = 0.50,
+        search_grounding: bool = False,
+        redactor: Redactor | None = None,
+        base_url: str = DEFAULT_OPENAI_BASE_URL,
+        timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+        client: httpx.Client | None = None,
+        environ: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(
+            model=model,
+            max_cost_per_run_usd=max_cost_per_run_usd,
+            search_grounding=search_grounding,
+            redactor=redactor,
         )
-        raise NotImplementedError(msg)
+        env = os.environ if environ is None else environ
+        raw_key = api_key.get_secret_value() if api_key is not None else env.get("OPENAI_API_KEY")
+        if not raw_key or not raw_key.strip():
+            msg = (
+                "OpenAI API key is required. Set OPENAI_API_KEY or configure a matching "
+                "host_rules entry for api.openai.com."
+            )
+            raise LLMConfigurationError(msg)
+
+        self._api_key = SecretStr(raw_key.strip())
+        self.base_url = _validate_https_or_local_url(base_url, "OpenAI base_url")
+        self._timeout_seconds = timeout_seconds
+        self._client = client
+
+    def _resolve_model_name(self, model: str) -> str:
+        resolved = super()._resolve_model_name(model)
+        return DEFAULT_OPENAI_MODEL if resolved == "auto-latest" else resolved
+
+    def _get_pricing(self) -> ModelPricing:
+        return OPENAI_PRICING_TABLE.get(self.model, DEFAULT_PAID_PRICING)
+
+    def _invoke(self, request: LLMRequest) -> LLMResponse:
+        if self.base_url.endswith("/chat/completions"):
+            url = self.base_url
+        else:
+            url = f"{self.base_url}/chat/completions"
+
+        headers = {
+            "Authorization": f"Bearer {self._api_key.get_secret_value()}",
+            "Content-Type": "application/json",
+        }
+        payload = _build_openai_chat_body(request, model=self.model)
+        data = _post_json(
+            url=url,
+            headers=headers,
+            payload=payload,
+            client=self._client,
+            timeout_seconds=self._timeout_seconds,
+            api_label="OpenAI API",
+        )
+        return _parse_openai_chat_response(
+            data,
+            provider=self.provider,
+            model=self.model,
+            api_label="OpenAI API",
+        )
 
 
 class AnthropicAdapter(LLMAdapter):
-    """Extensible stub hook for direct Anthropic API."""
+    """First-class direct Anthropic Messages API adapter using httpx (no vendor SDK)."""
 
     provider = LLMProvider.ANTHROPIC
     is_external = True
 
-    def _invoke(self, request: LLMRequest) -> LLMResponse:
-        msg = (
-            "AnthropicAdapter is an extensible stub hook. Use 'bedrock', 'openai_compatible', "
-            "'gemini', or 'ollama', or subclass AnthropicAdapter._invoke."
+    def __init__(
+        self,
+        *,
+        api_key: SecretStr | None = None,
+        model: str = "auto-latest",
+        max_cost_per_run_usd: float = 0.50,
+        search_grounding: bool = False,
+        redactor: Redactor | None = None,
+        base_url: str = DEFAULT_ANTHROPIC_BASE_URL,
+        anthropic_version: str = DEFAULT_ANTHROPIC_VERSION,
+        timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+        client: httpx.Client | None = None,
+        environ: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(
+            model=model,
+            max_cost_per_run_usd=max_cost_per_run_usd,
+            search_grounding=search_grounding,
+            redactor=redactor,
         )
-        raise NotImplementedError(msg)
+        env = os.environ if environ is None else environ
+        raw_key = (
+            api_key.get_secret_value() if api_key is not None else env.get("ANTHROPIC_API_KEY")
+        )
+        if not raw_key or not raw_key.strip():
+            msg = (
+                "Anthropic API key is required. Set ANTHROPIC_API_KEY or configure a matching "
+                "host_rules entry for api.anthropic.com."
+            )
+            raise LLMConfigurationError(msg)
+
+        self._api_key = SecretStr(raw_key.strip())
+        self.base_url = _validate_https_or_local_url(base_url, "Anthropic base_url")
+        self.anthropic_version = anthropic_version.strip() or DEFAULT_ANTHROPIC_VERSION
+        self._timeout_seconds = timeout_seconds
+        self._client = client
+
+    def _resolve_model_name(self, model: str) -> str:
+        resolved = super()._resolve_model_name(model)
+        return DEFAULT_ANTHROPIC_MODEL if resolved == "auto-latest" else resolved
+
+    def _get_pricing(self) -> ModelPricing:
+        return ANTHROPIC_PRICING_TABLE.get(self.model, DEFAULT_PAID_PRICING)
+
+    def _invoke(self, request: LLMRequest) -> LLMResponse:
+        if self.base_url.endswith("/v1/messages"):
+            url = self.base_url
+        else:
+            url = f"{self.base_url}/v1/messages"
+
+        headers = {
+            "x-api-key": self._api_key.get_secret_value(),
+            "anthropic-version": self.anthropic_version,
+            "Content-Type": "application/json",
+        }
+        payload: dict[str, object] = {
+            "model": self.model,
+            "max_tokens": request.max_output_tokens or DEFAULT_ANTHROPIC_MAX_TOKENS,
+            "temperature": request.temperature,
+            "messages": [{"role": "user", "content": request.prompt}],
+        }
+        if request.system_prompt:
+            payload["system"] = request.system_prompt
+
+        data = _post_json(
+            url=url,
+            headers=headers,
+            payload=payload,
+            client=self._client,
+            timeout_seconds=self._timeout_seconds,
+            api_label="Anthropic API",
+        )
+        if not isinstance(data, dict):
+            msg = "Anthropic API returned an unexpected non-object JSON payload."
+            raise LLMRequestError(msg)
+
+        content_blocks = data.get("content")
+        if not isinstance(content_blocks, list):
+            msg = "Anthropic API response contained no content blocks."
+            raise LLMRequestError(msg)
+
+        text_chunks = [
+            block["text"]
+            for block in content_blocks
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+        ]
+        if not text_chunks:
+            msg = "Anthropic API response contained no text content blocks."
+            raise LLMRequestError(msg)
+
+        usage = data.get("usage", {})
+        input_tokens = int(usage.get("input_tokens", 0)) if isinstance(usage, dict) else 0
+        output_tokens = int(usage.get("output_tokens", 0)) if isinstance(usage, dict) else 0
+
+        return LLMResponse(
+            text="".join(text_chunks),
+            provider=self.provider,
+            model=self.model,
+            usage=TokenUsage(input_tokens=input_tokens, output_tokens=output_tokens),
+        )
 
 
 def create_llm_adapter(
@@ -1263,18 +1441,30 @@ def create_llm_adapter(
             environ=environ,
         )
     if provider is LLMProvider.OPENAI:
+        openai_url = config.llm.base_url or DEFAULT_OPENAI_BASE_URL
+        scoped_openai_key = config.resolve_token_for_url(openai_url, environ=environ)
         return OpenAIAdapter(
+            api_key=scoped_openai_key,
             model=model,
             max_cost_per_run_usd=max_cost,
             search_grounding=grounding,
             redactor=resolved_redactor,
+            base_url=openai_url,
+            client=client,
+            environ=environ,
         )
     if provider is LLMProvider.ANTHROPIC:
+        anthropic_url = config.llm.base_url or DEFAULT_ANTHROPIC_BASE_URL
+        scoped_anthropic_key = config.resolve_token_for_url(anthropic_url, environ=environ)
         return AnthropicAdapter(
+            api_key=scoped_anthropic_key,
             model=model,
             max_cost_per_run_usd=max_cost,
             search_grounding=grounding,
             redactor=resolved_redactor,
+            base_url=anthropic_url,
+            client=client,
+            environ=environ,
         )
 
     msg = f"Unsupported LLM provider: {provider!r}"
@@ -1282,10 +1472,15 @@ def create_llm_adapter(
 
 
 __all__ = [
+    "ANTHROPIC_PRICING_TABLE",
     "AnthropicAdapter",
     "AzureOpenAIAdapter",
     "BedrockAdapter",
     "CostBudgetExceededError",
+    "DEFAULT_ANTHROPIC_BASE_URL",
+    "DEFAULT_ANTHROPIC_MAX_TOKENS",
+    "DEFAULT_ANTHROPIC_MODEL",
+    "DEFAULT_ANTHROPIC_VERSION",
     "DEFAULT_AZURE_API_VERSION",
     "DEFAULT_BEDROCK_MODEL",
     "DEFAULT_GATEWAY_MODEL",
@@ -1293,6 +1488,8 @@ __all__ = [
     "DEFAULT_GEMINI_MODEL",
     "DEFAULT_OLLAMA_BASE_URL",
     "DEFAULT_OLLAMA_MODEL",
+    "DEFAULT_OPENAI_BASE_URL",
+    "DEFAULT_OPENAI_MODEL",
     "GEMINI_PRICING_TABLE",
     "GeminiAdapter",
     "GroundingCitation",
@@ -1303,6 +1500,7 @@ __all__ = [
     "LLMRequestError",
     "LLMResponse",
     "ModelPricing",
+    "OPENAI_PRICING_TABLE",
     "OllamaAdapter",
     "OpenAIAdapter",
     "OpenAICompatibleGatewayAdapter",

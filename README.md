@@ -1,5 +1,11 @@
 # VeriShift
 
+[![CI](https://github.com/akashdoshi5/VeriShift/actions/workflows/ci.yml/badge.svg)](https://github.com/akashdoshi5/VeriShift/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/akashdoshi5/VeriShift)](https://github.com/akashdoshi5/VeriShift/releases/latest)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-green.svg)](LICENSE)
+[![Container](https://img.shields.io/badge/GHCR-verishift-blue?logo=docker)](https://github.com/akashdoshi5/VeriShift/pkgs/container/verishift)
+
 **Self-Evolving, Pluggable App Improvement, Security & Verification Engine**
 
 VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/VeriShift)) is an open-source (Apache-2.0), plugin-based Python CLI, reusable GitHub Action, hardened non-root Docker container, and official MCP SDK v2 Server that reads project `.md` documentation, evaluates app health, detects documentation drift, researches current engineering trends, and surfaces prioritized, multi-audience recommendations—without modifying code branches or sending secrets outside your boundary.
@@ -10,7 +16,7 @@ VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/V
 
 - **Full Team Control:** Enable or disable any check (`trend_audit`, `drift_gate`, `security_scan`, `auto_pr`, or individual suggestion categories via `disabled_categories`) directly in `.verishift.yml`.
 - **Zero-Intrusion & Stateless:** Runs ephemerally inside your developer IDE (MCP), local CLI, GitHub Actions, or self-hosted Docker container—no hosted SaaS server required.
-- **No Static API Keys Required for Enterprises:** Supports keyless Cloud IAM/OIDC (**Vertex AI**, **AWS Bedrock**, **Azure OpenAI**), corporate **OpenAI-compatible LLM gateways** (LiteLLM, Apigee, Kong AI), **keyless IDE MCP audits** (`prepare_audit`), and **100% offline Ollama**.
+- **No Static API Keys Required for Enterprises:** Supports keyless Cloud IAM/OIDC (**Vertex AI**, **AWS Bedrock**, **Azure OpenAI**), direct **Gemini**, **OpenAI**, and **Anthropic**, corporate **OpenAI-compatible LLM gateways** (LiteLLM, Apigee, Kong AI), **keyless IDE MCP audits** (`prepare_audit`), and **100% offline Ollama**.
 - **Security-First:** Every external prompt passes through `verishift.core.redactor` (ReDoS-safe secret/IP/URL-credential stripping), and credentials are domain-scoped strictly via `host_rules`.
 - **Strict Plugin Isolation:** Shared plumbing lives in `src/verishift/core/`; feature modules live in `src/verishift/plugins/` and never import from one another.
 
@@ -89,12 +95,13 @@ uv run verishift audit /path/to/your-repo --llm-provider ollama
 uv run verishift security-scan /path/to/your-repo --output markdown
 uv run verishift security-scan /path/to/your-repo --output sarif --out-file verishift-security.sarif
 
-# 5. Preview isolated worktree & 4-layer verified PR workflow
-uv run verishift implement <suggestion-or-cve-id> --target-dir /path/to/your-repo --dry-run
+# 5. Preview or apply a verified CVE/dependency bump in an isolated Git worktree
+uv run verishift implement CVE-2026-0001 --target-dir /path/to/your-repo --dry-run
+uv run verishift implement CVE-2026-0001 --package urllib3 --target-version 2.2.2 --target-dir /path/to/your-repo
 ```
 
-### Run via MCP Server (Keyless IDE Mode)
-Add VeriShift directly to Cursor, Claude Desktop, VS Code, or Antigravity (`mcp.json`) so your IDE's own LLM runs audits via `prepare_audit` with zero external API keys:
+### Run via MCP Server or Installable IDE Plugin (Keyless IDE Mode)
+Install the ready-made plugin bundle in [integrations/verishift-plugin/](integrations/verishift-plugin/README.md), or add VeriShift directly to Cursor, Claude Desktop, VS Code, or Antigravity (`mcp.json`) so your IDE's own LLM runs audits via `prepare_audit` with zero external API keys:
 
 ```json
 {

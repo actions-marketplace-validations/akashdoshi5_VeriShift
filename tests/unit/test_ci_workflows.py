@@ -133,6 +133,36 @@ def test_codeowners_and_renovate_auto_approve_guardrails() -> None:
         assert not unsafe_expr.search(step.get("run", ""))
 
 
+def test_oss_templates_and_ide_plugin_bundle_are_valid() -> None:
+    assert (REPO_ROOT / ".github" / "pull_request_template.md").is_file()
+    assert (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "bug_report.md").is_file()
+    assert (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "feature_request.md").is_file()
+
+    plugin_dir = REPO_ROOT / "integrations" / "verishift-plugin"
+    manifest = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
+    allowed_keys = {
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "repository",
+        "logo",
+        "suggestedPrompts",
+        "disabled",
+    }
+    assert set(manifest).issubset(allowed_keys)
+    assert manifest["name"] == "verishift"
+    assert len(manifest["suggestedPrompts"]) == 3
+
+    mcp_cfg = json.loads((plugin_dir / "mcp_config.json").read_text(encoding="utf-8"))
+    server = mcp_cfg["mcpServers"]["verishift-engine"]
+    assert server["command"] == "uvx"
+    assert "verishift-mcp" in server["args"]
+    assert (plugin_dir / "skills" / "verishift" / "SKILL.md").is_file()
+
+
 def test_meta_shift_workflow_runs_ab_eval_gate_safely() -> None:
     assert META_SHIFT_PATH.is_file()
     data = yaml.safe_load(META_SHIFT_PATH.read_text(encoding="utf-8"))

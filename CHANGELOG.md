@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+- **Native OpenAI & Anthropic Adapters (`core/llm_adapter.py`):** First-class `OpenAIAdapter` (`/v1/chat/completions`, `OPENAI_API_KEY`) and `AnthropicAdapter` (`/v1/messages`, `ANTHROPIC_API_KEY`) with pure `httpx` transport, per-model pricing tables, `host_rules` token resolution, mandatory secret redaction, and cost-budget enforcement.
+- **Automatic Dependency CVE Bump Patching (`plugins/verifier_pr/patcher.py` & CLI):** Deterministic version-bump patcher for `pyproject.toml`, `requirements.txt`, `package.json`, and `pom.xml` (including Maven `${property}` versions), wired into `verishift implement <ID> --package <pkg> --target-version <ver>` and automatic CVE lookup in `cli.py` while preserving strict plugin isolation.
+- **Installable IDE / Antigravity Plugin Bundle (`integrations/verishift-plugin/`):** Ready-to-install `plugin.json`, `mcp_config.json`, and `skills/verishift/SKILL.md` for one-step IDE setup.
+- **Open-Source Community Polish:** Live status badges in `README.md`, `.github/pull_request_template.md`, and `.github/ISSUE_TEMPLATE/` forms.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

@@ -11,8 +11,10 @@ from pydantic import ValidationError
 
 from verishift.core.config import LLMProvider, VeriShiftConfig
 from verishift.core.llm_adapter import (
+    DEFAULT_ANTHROPIC_MODEL,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_OLLAMA_MODEL,
+    DEFAULT_OPENAI_MODEL,
     AnthropicAdapter,
     CostBudgetExceededError,
     GeminiAdapter,
@@ -377,33 +379,130 @@ class TestOllamaAdapter:
             adapter_bad.generate(LLMRequest(prompt="Hi"))
 
 
-class TestStubAdaptersAndFactory:
-    """Tests for extensible enterprise stub hooks and `create_llm_adapter` factory."""
+class TestOpenAIAndAnthropicAdapters:
+    """Tests for native direct OpenAI & Anthropic adapters and `create_llm_adapter` factory."""
 
-    @pytest.mark.parametrize(
-        ("provider", "expected_cls"),
-        [
-            (LLMProvider.OPENAI, OpenAIAdapter),
-            (LLMProvider.ANTHROPIC, AnthropicAdapter),
-        ],
-    )
-    def test_factory_builds_stub_adapters_and_invokes_not_implemented(
-        self,
-        provider: LLMProvider,
-        expected_cls: type[object],
-    ) -> None:
+    def test_openai_adapter_redacts_secrets_and_tracks_cost(self) -> None:
+        captured: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured["url"] = str(request.url)
+            captured["auth"] = request.headers.get("authorization")
+            captured["body"] = json.loads(request.content.decode("utf-8"))
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": '{"status": "ok"}'}}],
+                    "usage": {"prompt_tokens": 2000, "completion_tokens": 500},
+                },
+            )
+
         cfg = VeriShiftConfig.model_validate(
             {
-                "project_name": "Enterprise App",
-                "llm": {"provider": provider.value, "model": "enterprise-model"},
+                "project_name": "OpenAI App",
+                "llm": {"provider": "openai", "model": "auto-latest"},
+                "host_rules": [
+                    {"match_host": "api.openai.com", "env_token": "SCOPED_OAI_KEY"},
+                ],
+                "limits": {"max_cost_per_run_usd": 0.50},
             }
         )
-        adapter = create_llm_adapter(cfg)
+        adapter = create_llm_adapter(
+            cfg,
+            client=_mock_client(handler),
+            environ={"SCOPED_OAI_KEY": "sk-test-openai-key-1234567890"},
+        )
+        assert isinstance(adapter, OpenAIAdapter)
+        assert adapter.model == DEFAULT_OPENAI_MODEL
 
-        assert isinstance(adapter, expected_cls)
-        assert adapter.is_external is True
-        with pytest.raises(NotImplementedError):
-            adapter.generate(LLMRequest(prompt="Audit enterprise docs"))
+        resp = adapter.generate(
+            LLMRequest(
+                prompt=f"Audit app with leaked {EMBEDDED_GH_SECRET}",
+                system_prompt="Return JSON.",
+                json_mode=True,
+            )
+        )
+        assert captured["url"] == "https://api.openai.com/v1/chat/completions"
+        assert captured["auth"] == "Bearer sk-test-openai-key-1234567890"
+        assert EMBEDDED_GH_SECRET not in json.dumps(captured["body"])
+        assert "[REDACTED:github_token]" in json.dumps(captured["body"])
+        assert captured["body"]["response_format"] == {"type": "json_object"}
+        assert resp.provider is LLMProvider.OPENAI
+        assert resp.text == '{"status": "ok"}'
+        assert resp.usage.input_tokens == 2000
+        assert resp.usage.output_tokens == 500
+        assert resp.usage.estimated_cost_usd > 0.0
+        assert resp.redaction.total_redactions == 1
+
+    def test_anthropic_adapter_redacts_secrets_and_parses_messages(self) -> None:
+        captured: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured["url"] = str(request.url)
+            captured["api_key"] = request.headers.get("x-api-key")
+            captured["version"] = request.headers.get("anthropic-version")
+            captured["body"] = json.loads(request.content.decode("utf-8"))
+            return httpx.Response(
+                200,
+                json={
+                    "content": [
+                        {"type": "text", "text": "Part 1. "},
+                        {"type": "text", "text": "Part 2."},
+                    ],
+                    "usage": {"input_tokens": 1500, "output_tokens": 400},
+                },
+            )
+
+        cfg = VeriShiftConfig.model_validate(
+            {
+                "project_name": "Anthropic App",
+                "llm": {"provider": "anthropic", "model": "auto-latest"},
+                "limits": {"max_cost_per_run_usd": 0.50},
+            }
+        )
+        adapter = create_llm_adapter(
+            cfg,
+            client=_mock_client(handler),
+            environ={"ANTHROPIC_API_KEY": "sk-ant-test-key-1234567890"},
+        )
+        assert isinstance(adapter, AnthropicAdapter)
+        assert adapter.model == DEFAULT_ANTHROPIC_MODEL
+
+        resp = adapter.generate(
+            LLMRequest(
+                prompt=f"Evaluate service with {EMBEDDED_GH_SECRET}",
+                system_prompt="Be concise.",
+                max_output_tokens=1024,
+            )
+        )
+        assert captured["url"] == "https://api.anthropic.com/v1/messages"
+        assert captured["api_key"] == "sk-ant-test-key-1234567890"
+        assert captured["version"] == "2023-06-01"
+        assert captured["body"]["system"] == "Be concise."
+        assert captured["body"]["max_tokens"] == 1024
+        assert EMBEDDED_GH_SECRET not in json.dumps(captured["body"])
+        assert "[REDACTED:github_token]" in json.dumps(captured["body"])
+        assert resp.provider is LLMProvider.ANTHROPIC
+        assert resp.text == "Part 1. Part 2."
+        assert resp.usage.input_tokens == 1500
+        assert resp.usage.output_tokens == 400
+        assert resp.usage.estimated_cost_usd > 0.0
+
+    def test_openai_and_anthropic_require_api_keys_and_validate_errors(self) -> None:
+        with pytest.raises(LLMConfigurationError, match="OPENAI_API_KEY"):
+            OpenAIAdapter(environ={})
+        with pytest.raises(LLMConfigurationError, match="ANTHROPIC_API_KEY"):
+            AnthropicAdapter(environ={})
+
+        def empty_content_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"content": []})
+
+        adapter = AnthropicAdapter(
+            environ={"ANTHROPIC_API_KEY": "sk-ant-test-key-1234567890"},
+            client=_mock_client(empty_content_handler),
+        )
+        with pytest.raises(LLMRequestError, match="no text content blocks"):
+            adapter.generate(LLMRequest(prompt="Hi"))
 
     def test_factory_wires_gemini_and_ollama_from_verishift_config(self) -> None:
         def gemini_handler(request: httpx.Request) -> httpx.Response:

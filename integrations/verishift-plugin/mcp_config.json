@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "verishift-engine": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/akashdoshi5/VeriShift@v0.2.0",
+        "verishift-mcp"
+      ]
+    }
+  }
+}

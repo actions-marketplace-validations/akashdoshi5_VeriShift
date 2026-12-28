@@ -9,6 +9,11 @@ from verishift.plugins.verifier_pr.models import (
     LayerStatus,
     VerificationLayerName,
 )
+from verishift.plugins.verifier_pr.patcher import (
+    DependencyBumpSpec,
+    apply_dependency_bump,
+    build_dependency_bump_patch_generator,
+)
 from verishift.plugins.verifier_pr.verifier import (
     MAX_SELF_HEAL_ATTEMPTS,
     PatchGenerator,
@@ -24,6 +29,7 @@ from verishift.plugins.verifier_pr.worktree import (
 __all__ = [
     "AttemptRecord",
     "DecisionProvenance",
+    "DependencyBumpSpec",
     "ImplementationResult",
     "ImplementationStatus",
     "LayerResult",
@@ -32,6 +38,8 @@ __all__ = [
     "PatchGenerator",
     "VerificationLayerName",
     "WorktreeError",
+    "apply_dependency_bump",
+    "build_dependency_bump_patch_generator",
     "format_implementation_report",
     "isolated_worktree",
     "run_verified_implementation",
