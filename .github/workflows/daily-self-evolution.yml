@@ -15,6 +15,7 @@ on:
           - "true"
 
 permissions:
+  actions: read
   contents: read
   issues: write
   security-events: write
@@ -29,12 +30,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout VeriShift
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up uv and Python 3.11
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           python-version: "3.11"
@@ -55,7 +56,7 @@ jobs:
             --out-file reports/security.sarif
 
       - name: Upload SARIF to GitHub Code Scanning
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         continue-on-error: true
         with:
           sarif_file: reports/security.sarif

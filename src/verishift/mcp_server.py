@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 import sys
 from pathlib import Path
@@ -317,13 +318,35 @@ def run_server(transport: Literal["stdio", "streamable-http"] = "stdio") -> None
     mcp.run(transport=transport)
 
 
+def main(argv: list[str] | None = None) -> None:
+    """CLI entry point (`verishift-mcp`) for launching the official MCP SDK v2 server."""
+    parser = argparse.ArgumentParser(
+        prog="verishift-mcp",
+        description="Run the VeriShift official MCP SDK v2 server (stdio or streamable-http).",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http"),
+        default="stdio",
+        help="MCP transport mode (default: stdio).",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"verishift-mcp {__version__}",
+    )
+    args = parser.parse_args(argv)
+    run_server(transport=args.transport)
+
+
 if __name__ == "__main__":
-    run_server()
+    main()
 
 
 __all__ = [
     "PreparedAuditResult",
     "create_mcp_server",
+    "main",
     "mcp",
     "run_audit_tool",
     "run_drift_check_tool",

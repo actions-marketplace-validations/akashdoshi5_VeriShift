@@ -60,14 +60,22 @@ See the full configuration reference and 5 copy-paste team profiles in **[docs/C
 
 ---
 
-## Quick Start (CLI)
+## Quick Start (CLI, MCP & Docker)
 
-Requires Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+Requires Python 3.11+ (or Docker).
 
 ```bash
-# Install / sync dependencies
-uv sync
+# Option 1: Run directly without installing (once published on PyPI)
+uvx verishift --help
 
+# Option 2: Install via pip / uv
+pip install verishift
+
+# Option 3: From source
+uv sync
+```
+
+```bash
 # 1. Bootstrap starter docs/DOMAIN.md, docs/ARCHITECTURE_AND_DATA.md, and .verishift.yml
 uv run verishift init /path/to/your-repo
 
@@ -86,16 +94,49 @@ uv run verishift implement <suggestion-or-cve-id> --target-dir /path/to/your-rep
 ```
 
 ### Run via MCP Server (Keyless IDE Mode)
-Inspect or connect VeriShift's official MCP SDK v2 server (`drift_check`, keyless `prepare_audit`, `audit`, and `security_scan`):
+Add VeriShift directly to Cursor, Claude Desktop, VS Code, or Antigravity (`mcp.json`) so your IDE's own LLM runs audits via `prepare_audit` with zero external API keys:
+
+```json
+{
+  "mcpServers": {
+    "verishift": {
+      "command": "uvx",
+      "args": ["--from", "verishift", "verishift-mcp"]
+    }
+  }
+}
+```
+
+Or inspect locally with MCP Inspector:
 ```bash
 uv run mcp dev src/verishift/mcp_server.py
 ```
 
 ### Run via Hardened Non-Root Docker Container
 ```bash
-docker build -t verishift:local .
 docker run --rm --read-only --tmpfs /tmp --cap-drop=ALL \
-  -v "$PWD:/workspace:ro" verishift:local audit /workspace --dry-run
+  --security-opt=no-new-privileges \
+  -v "$PWD:/workspace:ro" \
+  ghcr.io/akashdoshi5/verishift:latest audit /workspace --dry-run
+```
+
+---
+
+## Sample Output Preview
+
+```markdown
+# VeriShift Trend Audit — Payments API
+- **Baseline Health Score:** 84 / 100 | **Drift Gate:** clean | **Redactions Applied:** 3
+### 1. Adopt OpenTelemetry OTLP structured tracing (`otel-otlp-tracing`)
+**Score:** 14/15 (Impact: 5/5, Drop-in Safety: 5/5, Effort: 4/5) | **Category:** `observability`
+- **Guided Steps:** 1. Add `opentelemetry-distro` ... 2. Export via OTLP env vars ...
+- **Technical Trade-offs:** Zero route rewrites; ~2% CPU overhead under peak load.
+
+# VeriShift Security Guard — Payments API
+- **Actively Exploited (CISA KEV / High EPSS):** 1 | **Reachable in Code:** 1
+| Package | CVE / OSV | Exploit Signal | Reachable | Recommended Fix | Upgrade Confidence |
+| :--- | :--- | :--- | :---: | :--- | :---: |
+| `urllib3` 2.0.2 | `CVE-2023-45803` | EPSS 78% | Yes (3 calls) | `>= 2.0.7` | **92%** |
 ```
 
 ---
@@ -154,6 +195,7 @@ docs/
 - [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — Full team control guide & `.verishift.yml` examples
 - [docs/ENTERPRISE_CICD.md](docs/ENTERPRISE_CICD.md) — Keyless OIDC & self-hosted CI/CD workflows
 - [SECURITY.md](SECURITY.md) — Stateless security model, redaction, `host_rules`, and vulnerability reporting
+- [CONTRIBUTING.md](CONTRIBUTING.md) & [CHANGELOG.md](CHANGELOG.md) — Contributor guidelines and release history
 - [SPEC.md](SPEC.md) & [TASK_PLAN.md](TASK_PLAN.md) — Architecture specification and phased execution plan
 - [agent-card.json](agent-card.json) — A2A v1.0 Agent Card manifest
 

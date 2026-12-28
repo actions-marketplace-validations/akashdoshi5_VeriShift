@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -16,7 +17,9 @@ RENOVATE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "renovate.yml"
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 META_SHIFT_PATH = REPO_ROOT / ".github" / "workflows" / "meta-shift.yml"
 DAILY_SELF_EVOLUTION_PATH = REPO_ROOT / ".github" / "workflows" / "daily-self-evolution.yml"
+RELEASE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yml"
 SELF_CONFIG_PATH = REPO_ROOT / ".verishift.yml"
+PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
 
 def test_renovate_config_daily_schedule_and_automerge() -> None:
@@ -57,18 +60,55 @@ def test_ci_workflow_runs_pytest_ruff_and_osv_scanner() -> None:
 
     assert data["permissions"] == {"contents": "read"}
     jobs = data["jobs"]
-    assert "test-and-lint" in jobs
-    assert "osv-scanner" in jobs
+    for expected_job in (
+        "test-and-lint",
+        "package-smoke",
+        "docker-smoke",
+        "action-smoke",
+        "osv-scanner",
+    ):
+        assert expected_job in jobs
+
+    matrix_versions = jobs["test-and-lint"]["strategy"]["matrix"]["python-version"]
+    assert {"3.11", "3.12", "3.13"}.issubset(set(matrix_versions))
 
     runs = "\n".join(step.get("run", "") for step in jobs["test-and-lint"]["steps"])
     assert "uv run ruff check ." in runs
     assert "uv run ruff format --check ." in runs
     assert "uv run pytest" in runs
+    assert "verishift-mcp --help" in runs
     assert "tests.benchmarks.evaluate" in runs
 
     osv_uses = jobs["osv-scanner"]["uses"]
     assert osv_uses.startswith("google/osv-scanner-action/")
     assert re.search(r"@v\d+\.\d+\.\d+$", osv_uses), "Pin osv-scanner-action to a real semver tag"
+
+
+def test_release_workflow_and_mcp_entrypoint() -> None:
+    pyproject = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
+    scripts = pyproject["project"]["scripts"]
+    assert scripts["verishift"] == "verishift.cli:app"
+    assert scripts["verishift-mcp"] == "verishift.mcp_server:main"
+
+    assert RELEASE_WORKFLOW_PATH.is_file()
+    data = yaml.safe_load(RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8"))
+    triggers = data.get("on") or data.get(True)
+    assert "v*.*.*" in triggers["push"]["tags"]
+
+    jobs = data["jobs"]
+    assert {"verify-and-build", "publish-pypi", "publish-ghcr", "github-release"}.issubset(
+        set(jobs)
+    )
+    assert jobs["publish-pypi"]["permissions"]["id-token"] == "write"
+    assert jobs["publish-ghcr"]["permissions"]["packages"] == "write"
+
+    pypi_uses = [s.get("uses", "") for s in jobs["publish-pypi"]["steps"]]
+    assert any(u.startswith("pypa/gh-action-pypi-publish@") for u in pypi_uses)
+
+    unsafe_expr = re.compile(r"\$\{\{\s*(?:inputs|github\.event)\.")
+    for job in jobs.values():
+        for step in job.get("steps", []):
+            assert not unsafe_expr.search(step.get("run", ""))
 
 
 def test_meta_shift_workflow_runs_ab_eval_gate_safely() -> None:

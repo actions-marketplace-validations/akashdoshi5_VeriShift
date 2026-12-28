@@ -16,17 +16,21 @@ concurrency:
 
 jobs:
   test-and-lint:
-    name: Test, Lint & Benchmark Smoke
+    name: Test, Lint & Benchmark Smoke (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Set up uv and Python 3.11
-        uses: astral-sh/setup-uv@v5
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: uv sync --frozen
@@ -40,11 +44,99 @@ jobs:
       - name: Run unit test suite
         run: uv run pytest -v
 
-      - name: Verify CLI entry point
-        run: uv run verishift --help
+      - name: Verify CLI & MCP entry points
+        run: |
+          uv run verishift --help
+          uv run verishift-mcp --help
 
       - name: Run Golden Benchmark Suite (dry-run)
         run: uv run python -m tests.benchmarks.evaluate --mode dry-run
+
+  package-smoke:
+    name: Wheel Build & Isolated Install Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv and Python 3.11
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Install built wheel into clean venv and verify bundled prompts
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv venv /tmp/verishift-wheel-smoke --python 3.11
+          uv pip install --python /tmp/verishift-wheel-smoke/bin/python dist/*.whl
+          /tmp/verishift-wheel-smoke/bin/verishift --help
+          /tmp/verishift-wheel-smoke/bin/verishift-mcp --help
+          /tmp/verishift-wheel-smoke/bin/verishift audit . --dry-run > /tmp/wheel-audit.md
+          grep -q "VeriShift Trend Audit" /tmp/wheel-audit.md
+
+  docker-smoke:
+    name: Hardened Non-Root Docker Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t verishift:ci .
+
+      - name: Verify read-only non-root container execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --read-only \
+            --tmpfs /tmp \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            -v "$PWD:/workspace:ro" \
+            verishift:ci audit /workspace --dry-run > /tmp/docker-audit.md
+          grep -q "VeriShift Trend Audit" /tmp/docker-audit.md
+
+  action-smoke:
+    name: Composite GitHub Action Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run local VeriShift composite action (dry-run + SARIF)
+        id: verishift
+        uses: ./
+        with:
+          target-dir: "."
+          config-path: ".verishift.yml"
+          output-format: "markdown"
+          report-path: "reports/action-smoke-audit.md"
+          dry-run: "true"
+          run-security-scan: "true"
+          sarif-path: "reports/action-smoke-security.sarif"
+          upload-sarif: "false"
+
+      - name: Verify composite action outputs
+        shell: bash
+        env:
+          REPORT_PATH: ${{ steps.verishift.outputs.report-path }}
+          SARIF_PATH: ${{ steps.verishift.outputs.sarif-path }}
+          AUDIT_STATUS: ${{ steps.verishift.outputs.status }}
+        run: |
+          set -euo pipefail
+          test "$AUDIT_STATUS" = "dry_run"
+          test -s "$REPORT_PATH"
+          test -s "$SARIF_PATH"
+          grep -q "VeriShift Trend Audit" "$REPORT_PATH"
+          grep -q '"version": "2.1.0"' "$SARIF_PATH"
 
   osv-scanner:
     name: OSV Dependency Vulnerability Scan

@@ -20,7 +20,7 @@ keywords = [
     "verification",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
@@ -42,9 +42,11 @@ dependencies = [
 Homepage = "https://github.com/akashdoshi5/VeriShift"
 Repository = "https://github.com/akashdoshi5/VeriShift"
 Issues = "https://github.com/akashdoshi5/VeriShift/issues"
+Changelog = "https://github.com/akashdoshi5/VeriShift/blob/main/CHANGELOG.md"
 
 [project.scripts]
 verishift = "verishift.cli:app"
+verishift-mcp = "verishift.mcp_server:main"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
