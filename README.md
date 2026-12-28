@@ -12,6 +12,8 @@
 
 VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/VeriShift)) is an open-source (Apache-2.0), plugin-based Python CLI, reusable GitHub Action, hardened non-root Docker container, and official MCP SDK v2 Server that reads project `.md` documentation, evaluates app health, detects documentation drift, researches current engineering trends, and surfaces prioritized, multi-audience recommendations—without modifying code branches or sending secrets outside your boundary.
 
+![VeriShift Live Security Guard and Verified Worktree Demo](docs/assets/verishift-demo.svg)
+
 ---
 
 ## Core Design Principles

@@ -373,3 +373,57 @@ def test_security_guard_strict_plugin_isolation() -> None:
             if isinstance(node, ast.ImportFrom) and node.module:
                 if node.module.startswith("verishift.plugins."):
                     assert node.module.startswith("verishift.plugins.security_guard")
+
+
+def test_run_security_scan_deduplicates_overlapping_ghsa_and_pysec(tmp_path: Path) -> None:
+    from verishift.plugins.security_guard import run_security_scan
+
+    (tmp_path / "requirements.txt").write_text("urllib3==2.0.2\n", encoding="utf-8")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "querybatch" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "vulns": [
+                                {
+                                    "id": "GHSA-38jv-5279-wg99",
+                                    "aliases": ["CVE-2026-21441"],
+                                    "database_specific": {"severity": "HIGH"},
+                                    "summary": "High severity GHSA advisory",
+                                    "affected": [
+                                        {
+                                            "package": {"name": "urllib3"},
+                                            "ranges": [{"events": [{"fixed": "2.6.3"}]}],
+                                        }
+                                    ],
+                                },
+                                {
+                                    "id": "PYSEC-2026-9999",
+                                    "aliases": ["CVE-2026-21441"],
+                                    "database_specific": {"severity": "MEDIUM"},
+                                    "summary": "Duplicate PYSEC advisory for same CVE",
+                                    "affected": [
+                                        {
+                                            "package": {"name": "urllib3"},
+                                            "ranges": [{"events": [{"fixed": "2.6.3"}]}],
+                                        }
+                                    ],
+                                },
+                            ]
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    report = run_security_scan(
+        tmp_path,
+        include_kev_epss=False,
+        client=_mock_client(handler),
+    )
+    assert len(report.findings) == 1
+    assert report.findings[0].vuln_id == "GHSA-38jv-5279-wg99"
+    assert report.findings[0].cve_ids == ["CVE-2026-21441"]

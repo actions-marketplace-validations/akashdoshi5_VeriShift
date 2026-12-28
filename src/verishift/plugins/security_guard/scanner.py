@@ -189,6 +189,23 @@ def run_security_scan(
         )
     )
 
+    # Deduplicate overlapping OSV advisories (e.g., GHSA-* and PYSEC-* aliasing the same CVE)
+    deduped_findings: list[VulnerabilityFinding] = []
+    seen_keys: set[tuple[str, str, str, str]] = set()
+    for finding in final_findings:
+        primary_id = finding.cve_ids[0].upper() if finding.cve_ids else finding.vuln_id.upper()
+        dedup_key = (
+            finding.ecosystem.value,
+            finding.package_name.lower(),
+            finding.installed_version,
+            primary_id,
+        )
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+        deduped_findings.append(finding)
+    final_findings = deduped_findings
+
     actively_exploited_count = sum(1 for f in final_findings if f.is_actively_exploited)
     summary = (
         f"Scanned {len(dependencies)} dependency(ies) across {len(manifests)} manifest(s): "
