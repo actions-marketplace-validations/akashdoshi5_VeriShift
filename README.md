@@ -14,6 +14,15 @@ VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/V
 
 ![VeriShift Architecture Trend Audit, Security Guard, and Verified Worktree Demo](docs/assets/verishift-demo.svg)
 
+<details>
+<summary><strong>See Legacy Enterprise Monolith Demo (Java / JSP / PostgreSQL — Architecture, Data/SQL &amp; CISA KEV Recommendations)</strong></summary>
+
+<br/>
+
+![VeriShift Legacy Enterprise Monolith Demo](docs/assets/verishift-legacy-demo.svg)
+
+</details>
+
 ---
 
 ## Core Design Principles
