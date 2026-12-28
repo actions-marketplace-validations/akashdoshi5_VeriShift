@@ -1,0 +1,16 @@
+# VeriShift Code Ownership
+# Every PR automatically requests @akashdoshi5 for review so architecture,
+# security invariants, and project direction never deviate without maintainer sign-off.
+* @akashdoshi5
+
+# Explicitly governed high-impact areas
+/AGENTS.md @akashdoshi5
+/SPEC.md @akashdoshi5
+/SECURITY.md @akashdoshi5
+/action.yml @akashdoshi5
+/Dockerfile @akashdoshi5
+/.github/ @akashdoshi5
+/src/verishift/core/ @akashdoshi5
+/src/verishift/plugins/ @akashdoshi5
+/src/verishift/prompts/ @akashdoshi5
+/src/verishift/mcp_server.py @akashdoshi5

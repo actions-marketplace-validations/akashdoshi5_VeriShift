@@ -1,0 +1,63 @@
+name: Renovate Auto-Approve (Safe Non-Major Deps Only)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  auto-approve-safe-deps:
+    name: Approve Safe Renovate Minor/Patch/Security PRs
+    runs-on: ubuntu-latest
+    # Strictly restrict to official Mend Renovate bot PRs originating inside this repo.
+    # All human PRs, forks, major upgrades, and code/workflow changes require maintainer approval.
+    if: >-
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !contains(github.event.pull_request.labels.*.name, 'major-upgrade')
+    steps:
+      - name: Verify only lockfile, pyproject.toml, or Dockerfile changed
+        id: verify-scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          CHANGED_FILES="$(gh pr view "$PR_NUMBER" --repo "$GH_REPO" --json files --jq '.files[].path')"
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "safe=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          SAFE="true"
+          while IFS= read -r file; do
+            case "$file" in
+              pyproject.toml|uv.lock|Dockerfile)
+                ;;
+              *)
+                echo "Out-of-scope file changed ($file) — requiring maintainer review."
+                SAFE="false"
+                ;;
+            esac
+          done <<< "$CHANGED_FILES"
+
+          echo "safe=$SAFE" >> "$GITHUB_OUTPUT"
+
+      - name: Approve safe Renovate dependency PR
+        if: steps.verify-scope.outputs.safe == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh pr review "$PR_NUMBER" \
+            --repo "$GH_REPO" \
+            --approve \
+            --body "Auto-approved safe non-major Renovate dependency update (scoped strictly to pyproject.toml, uv.lock, or Dockerfile). Merge remains gated on all 7 required CI & OSV checks."

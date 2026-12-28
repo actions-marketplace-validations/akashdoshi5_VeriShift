@@ -18,6 +18,8 @@ CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 META_SHIFT_PATH = REPO_ROOT / ".github" / "workflows" / "meta-shift.yml"
 DAILY_SELF_EVOLUTION_PATH = REPO_ROOT / ".github" / "workflows" / "daily-self-evolution.yml"
 RELEASE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yml"
+RENOVATE_APPROVE_PATH = REPO_ROOT / ".github" / "workflows" / "renovate-auto-approve.yml"
+CODEOWNERS_PATH = REPO_ROOT / ".github" / "CODEOWNERS"
 SELF_CONFIG_PATH = REPO_ROOT / ".verishift.yml"
 PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
@@ -109,6 +111,26 @@ def test_release_workflow_and_mcp_entrypoint() -> None:
     for job in jobs.values():
         for step in job.get("steps", []):
             assert not unsafe_expr.search(step.get("run", ""))
+
+
+def test_codeowners_and_renovate_auto_approve_guardrails() -> None:
+    assert CODEOWNERS_PATH.is_file()
+    codeowners = CODEOWNERS_PATH.read_text(encoding="utf-8")
+    assert "* @akashdoshi5" in codeowners
+
+    assert RENOVATE_APPROVE_PATH.is_file()
+    data = yaml.safe_load(RENOVATE_APPROVE_PATH.read_text(encoding="utf-8"))
+    job = data["jobs"]["auto-approve-safe-deps"]
+    cond = job["if"]
+    assert "renovate[bot]" in cond
+    assert "major-upgrade" in cond
+    assert "head.repo.full_name == github.repository" in cond
+
+    runs = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "pyproject.toml|uv.lock|Dockerfile" in runs
+    unsafe_expr = re.compile(r"\$\{\{\s*(?:inputs|github\.event)\.")
+    for step in job["steps"]:
+        assert not unsafe_expr.search(step.get("run", ""))
 
 
 def test_meta_shift_workflow_runs_ab_eval_gate_safely() -> None:
