@@ -24,6 +24,9 @@ def test_action_yml_schema_inputs_outputs_and_security() -> None:
     assert isinstance(data, dict)
 
     assert data["runs"]["using"] == "composite"
+    assert len(data["description"].strip()) < 125, (
+        "GitHub Marketplace requires action.yml description to be < 125 characters"
+    )
 
     inputs = data["inputs"]
     for required_input in ("config-path", "llm-provider", "output-format", "github-token"):

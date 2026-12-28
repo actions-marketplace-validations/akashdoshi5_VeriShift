@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+### Fixed
+- Shortened `action.yml` `description` to 119 characters to satisfy GitHub Actions Marketplace's `< 125` character validation limit, and added a unit test guard in `tests/unit/test_action_yml.py`.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

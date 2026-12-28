@@ -4,7 +4,7 @@
   "description": "Self-evolving, pluggable app improvement, security & verification engine that reads project Markdown documentation, detects documentation drift, redacts secrets, rates baseline health (0-100), and surfaces prioritized trend recommendations.",
   "url": "https://github.com/akashdoshi5/VeriShift",
   "documentationUrl": "https://github.com/akashdoshi5/VeriShift#readme",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "Apache-2.0",
   "provider": {
     "organization": "VeriShift",

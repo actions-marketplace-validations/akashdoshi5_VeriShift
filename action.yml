@@ -1,8 +1,7 @@
 name: "VeriShift Trend & Health Audit"
 description: >-
-  Zero-intrusion, stateless app improvement and health audit that reads project
-  Markdown docs, redacts secrets, checks for doc drift, and reports prioritized
-  suggestions without modifying code branches.
+  Zero-intrusion app health audit, doc drift gate, secret redactor, and
+  OSV/KEV/EPSS security scanner with SARIF support.
 
 branding:
   icon: "shield"

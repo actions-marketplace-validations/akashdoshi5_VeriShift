@@ -1,7 +1,7 @@
 {
   "name": "verishift",
   "displayName": "VeriShift",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Zero-intrusion app health auditing, documentation drift detection, OSV/KEV/EPSS active-exploit scanning, and verified upgrade workflows via MCP.",
   "author": {
     "name": "Akash Doshi",
