@@ -1,7 +1,9 @@
 # VeriShift
 
 [![CI](https://github.com/akashdoshi5/VeriShift/actions/workflows/ci.yml/badge.svg)](https://github.com/akashdoshi5/VeriShift/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/verishift)](https://pypi.org/project/verishift/)
 [![Release](https://img.shields.io/github/v/release/akashdoshi5/VeriShift)](https://github.com/akashdoshi5/VeriShift/releases/latest)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-VeriShift-blue?logo=github)](https://github.com/marketplace/actions/verishift-trend-health-audit)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-green.svg)](LICENSE)
 [![Container](https://img.shields.io/badge/GHCR-verishift-blue?logo=docker)](https://github.com/akashdoshi5/VeriShift/pkgs/container/verishift)
@@ -71,7 +73,7 @@ See the full configuration reference and 5 copy-paste team profiles in **[docs/C
 Requires Python 3.11+ (or Docker).
 
 ```bash
-# Option 1: Run directly without installing (once published on PyPI)
+# Option 1: Run directly without installing via PyPI
 uvx verishift --help
 
 # Option 2: Install via pip / uv

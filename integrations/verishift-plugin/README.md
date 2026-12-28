@@ -3,7 +3,7 @@
 This directory packages **VeriShift** as a ready-to-install plugin combining:
 
 - `plugin.json` — Standard Antigravity plugin manifest (`name`, `displayName`, `suggestedPrompts`).
-- `mcp_config.json` — Official MCP SDK v2 server (`verishift-engine`) exposing `drift_check`, keyless `prepare_audit`, `audit`, and `security_scan`.
+- `mcp_config.json` — Official MCP SDK v2 server (`verishift-engine`) installed directly from PyPI via `uvx --from verishift verishift-mcp`, exposing `drift_check`, keyless `prepare_audit`, `audit`, and `security_scan`.
 - `skills/verishift/SKILL.md` — Guided workflow skill for AI coding agents.
 
 ## Install in Antigravity
@@ -17,9 +17,15 @@ cp -R integrations/verishift-plugin ~/.gemini/config/plugins/verishift
 
 ## Install in Cursor, Claude Desktop, or VS Code
 
-Add the entry from `mcp_config.json` to your client's MCP configuration file.
-Once VeriShift is published to PyPI, you can shorten the `args` array to:
+Add the entry from `mcp_config.json` to your client's MCP configuration file:
 
 ```json
-["--from", "verishift", "verishift-mcp"]
+{
+  "mcpServers": {
+    "verishift-engine": {
+      "command": "uvx",
+      "args": ["--from", "verishift", "verishift-mcp"]
+    }
+  }
+}
 ```
