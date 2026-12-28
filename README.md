@@ -14,8 +14,10 @@ VeriShift ([`github.com/akashdoshi5/VeriShift`](https://github.com/akashdoshi5/V
 
 ![VeriShift Architecture Trend Audit, Security Guard, and Verified Worktree Demo](docs/assets/verishift-demo.svg)
 
+_Captured from real VeriShift runs: keyless MCP `prepare_audit` (validated via `LLMAuditPayload`), live `security-scan` (OSV.dev + CISA KEV + FIRST.org EPSS + AST reachability), and isolated worktree `implement`._
+
 <details>
-<summary><strong>See Legacy Enterprise Monolith Demo (Java / JSP / PostgreSQL — Architecture, Data/SQL &amp; CISA KEV Recommendations)</strong></summary>
+<summary><strong>See Real Legacy Enterprise Audit Demo (ClaimsPortal Legacy — Java 8 / JSP / Tomcat 9 / Oracle SQL)</strong></summary>
 
 <br/>
 
