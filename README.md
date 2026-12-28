@@ -152,8 +152,8 @@ jobs:
   verishift-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: akashdoshi5/VeriShift@main
+      - uses: actions/checkout@v7
+      - uses: akashdoshi5/VeriShift@v0
         env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
         with: { output-format: "github-issue", github-token: "${{ secrets.GITHUB_TOKEN }}" }
 ```

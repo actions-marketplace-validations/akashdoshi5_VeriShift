@@ -5,6 +5,12 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      publish-pypi:
+        description: "Publish built distributions to PyPI (requires pypi.org Trusted Publisher)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -55,27 +61,6 @@ jobs:
           name: verishift-dist
           path: dist/
 
-  publish-pypi:
-    name: Publish to PyPI (OIDC Trusted Publisher)
-    needs: verify-and-build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/verishift
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - name: Download built distributions
-        uses: actions/download-artifact@v8
-        with:
-          name: verishift-dist
-          path: dist/
-
-      - name: Publish package to PyPI via Trusted Publishing
-        uses: pypa/gh-action-pypi-publish@release/v1
-
   publish-ghcr:
     name: Build & Push Hardened Docker Image to GHCR
     needs: verify-and-build
@@ -124,7 +109,6 @@ jobs:
     name: Create GitHub Release
     needs:
       - verify-and-build
-      - publish-pypi
       - publish-ghcr
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -140,13 +124,40 @@ jobs:
           name: verishift-dist
           path: dist/
 
-      - name: Create GitHub Release with wheel and sdist artifacts
+      - name: Create or update GitHub Release with wheel and sdist artifacts
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh release create "$TAG_NAME" dist/* \
-            --title "VeriShift $TAG_NAME" \
-            --generate-notes
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" dist/* --clobber
+          else
+            gh release create "$TAG_NAME" dist/* \
+              --title "VeriShift $TAG_NAME" \
+              --generate-notes
+          fi
+
+  publish-pypi:
+    name: Publish to PyPI (OIDC Trusted Publisher)
+    needs: verify-and-build
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') && vars.PYPI_PUBLISHING_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish-pypi == true)
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/verishift
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: verishift-dist
+          path: dist/
+
+      - name: Publish package to PyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
